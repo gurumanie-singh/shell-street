@@ -44,20 +44,22 @@ const ctx: Ctx = {
   first: q.get('first') !== '0',
 };
 
-const scenes: Record<string, () => Scene> = {
-  pwd: () => whereScene(ctx),
-  ls: () => lookScene(ctx, path('path'), entriesOf(fs.dir(path('path')), q.has('a') ? 'all' : 'none')),
-  cd: () => walkScene(ctx, path('from'), path('to', '~/docs')),
-  cat: () => readScene(ctx, path('path', '~/notes.txt').split('+').map(full)),
-  su: () => knockScene(ctx, q.get('who') ?? 'alex'),
-  oops: () => oopsScene(ctx, q.get('command') ?? 'cd', (q.get('why') ?? 'ENOENT') as ErrorCode, q.get('name') ?? 'dosc'),
-  map: () => mapScene(ctx),
-  title: () => titleScene(ctx, Number(q.get('rows') ?? 17), q.has('back')),
-  finale: () => finaleScene(ctx),
-};
+const scenes = new Map<string, () => Scene>([
+  ['pwd', () => whereScene(ctx)],
+  ['ls', () => lookScene(ctx, path('path'), entriesOf(fs.dir(path('path')), q.has('a') ? 'all' : 'none'))],
+  ['cd', () => walkScene(ctx, path('from'), path('to', '~/docs'))],
+  ['cat', () => readScene(ctx, path('path', '~/notes.txt').split('+').map(full))],
+  ['su', () => knockScene(ctx, q.get('who') ?? 'alex')],
+  ['oops', () => oopsScene(ctx, q.get('command') ?? 'cd', (q.get('why') ?? 'ENOENT') as ErrorCode, q.get('name') ?? 'dosc')],
+  ['map', () => mapScene(ctx)],
+  ['title', () => titleScene(ctx, Number(q.get('rows') ?? 17), q.has('back'))],
+  ['finale', () => finaleScene(ctx)],
+]);
 
 await document.fonts.load(`${FONT_WEIGHT} 20px ${FONT}`);
-const scene = (scenes[q.get('scene') ?? 'title'] ?? scenes.title)();
+const make = scenes.get(q.get('scene') ?? 'title');
+if (!make) throw new Error(`There's no scene with that name. Try one of these: ${[...scenes.keys()].join(', ')}`);
+const scene = make();
 if (q.has('ok')) scene.answer?.(q.get('ok') === '1');
 
 const zoom = Number(q.get('k') ?? 1);
