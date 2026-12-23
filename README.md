@@ -37,7 +37,7 @@ No commands ever run on a server or on your computer. It's all a simulation in t
 ## Adding a command
 
 1. Make it work in `src/linux/shell.ts`. Return the exact lines real Linux prints, and an `Act` that says what happened.
-2. Add example lines to `tests/real-linux.test.ts`. On Linux, the test runs them in the real bash and compares the answers.
+2. Add example lines to `tests/real-linux.test.ts`. On Linux with GNU coreutils, the test runs them in the real bash and compares the answers.
 3. Write a scene in `src/scenes/`. A scene draws any moment from its time alone, which is what makes skipping and resizing work.
 4. Play the scene from `act()` in `src/game.ts`.
 5. Look at it in the lab: run `npm run dev` and open `/lab/?scene=ls&path=~/docs`.

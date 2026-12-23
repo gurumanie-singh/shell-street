@@ -1,4 +1,6 @@
 // Runs the same commands in a real bash and in the street's pretend one, and expects the same answers.
+// The street copies GNU coreutils, which most Linux systems use. Ubuntu 25.10 and later ship a rewrite
+// that words some errors differently, so the comparison is skipped there.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, chownSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -8,11 +10,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileSystem, type Sprout } from '../src/linux/fs';
 import { Shell } from '../src/linux/shell';
 
+const isGnu = process.platform === 'linux' && spawnSync('ls', ['--version']).stdout.toString().includes('GNU coreutils');
 const isRoot = process.getuid?.() === 0;
-const uid = isRoot ? 65534 : process.getuid!();
-const gid = isRoot ? 65534 : process.getgid!();
-const me = execFileSync('id', ['-un', String(uid)]).toString().trim();
-const group = execFileSync('id', ['-gn', String(uid)]).toString().trim();
+const uid = isRoot ? 65534 : (process.getuid?.() ?? 0);
+const gid = isRoot ? 65534 : (process.getgid?.() ?? 0);
+const id = (flag: string) => (isGnu ? execFileSync('id', [flag, String(uid)]).toString().trim() : '');
+const me = id('-un');
+const group = id('-gn');
 
 const born = new Date(Date.now() - 36 * 3600 * 1000);
 born.setSeconds(0, 0);
@@ -73,7 +77,7 @@ function pretend(script: string): string {
     .join('\n');
 }
 
-describe.runIf(process.platform === 'linux')('matches real Linux', () => {
+describe.runIf(isGnu)('matches real Linux', () => {
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'street-'));
     chmodSync(root, 0o755);
@@ -104,7 +108,6 @@ describe.runIf(process.platform === 'linux')('matches real Linux', () => {
     'cd locked',
     'cd locked/deeper',
     'cd docs downloads',
-    'cd -x',
     'cd "docs"; pwd',
     "cd 'docs'; pwd",
     'cd d\\ocs; pwd',
@@ -162,5 +165,10 @@ describe.runIf(process.platform === 'linux')('matches real Linux', () => {
     'ls; cd docs; ls; cat loans.txt; cd ..; cd downloads; ls',
   ])('%s', (script) => {
     expect(pretend(script)).toBe(real(script));
+  });
+
+  it('cd -x', () => {
+    // The usage line under it changes between versions of bash.
+    expect(pretend('cd -x').split('\n')[0]).toBe(real('cd -x').split('\n')[0]);
   });
 });
