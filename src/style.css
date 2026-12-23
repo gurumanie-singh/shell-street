@@ -45,6 +45,9 @@ body {
   scrollbar-width: thin;
   scrollbar-color: #333 #000;
   cursor: text;
+  /* On a phone, a tap skips a scene. It shouldn't flash the whole window or zoom in as well. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 #column {
@@ -132,10 +135,11 @@ body {
   }
 }
 
+/* The real text box. It's at the top because Safari scrolls the page if the keyboard covers it. */
 #keys {
   position: fixed;
   left: 0;
-  bottom: 0;
+  top: 0;
   width: 1px;
   height: 1px;
   padding: 0;

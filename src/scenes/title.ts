@@ -78,8 +78,8 @@ export function titleScene(ctx: Ctx, rows: number, back = false): Scene {
           // Each letter flickers once before it settles, like an old shop sign.
           const flicker = t < on ? 0 : t < on + 0.07 ? 0.8 : t < on + 0.14 ? 0.15 : 1;
           const warm = 1 - 0.05 * (0.5 + 0.5 * Math.sin(now * 1.3 + d.letter)) * seg(t, 2.6, 3.4);
-          stage.rect(x0 + d.x * px, top + d.y * px, px, px, INK.line, 0.13 * street);
-          if (flicker > 0) stage.rect(x0 + d.x * px, top + d.y * px, px, px, d.y < 2 ? INK.glow : INK.cream, clamp(flicker * warm));
+          stage.block(x0 + d.x * px, top + d.y * px, px, px, INK.line, 0.13 * street);
+          if (flicker > 0) stage.block(x0 + d.x * px, top + d.y * px, px, px, d.y < 2 ? INK.glow : INK.cream, clamp(flicker * warm));
         }
         n += letters;
       });

@@ -163,6 +163,12 @@ export class Stage {
     this.g.globalAlpha = 1;
   }
 
+  /** A rectangle with its edges on whole screen pixels, so blocks side by side never show a gap. */
+  block(x: number, y: number, w: number, h: number, color: string, alpha = 1): void {
+    const at = (v: number) => Math.round(v * this.scale) / this.scale;
+    this.rect(at(x), at(y), at(x + w) - at(x), at(y + h) - at(y), color, alpha);
+  }
+
   /** A thin line through any number of points. */
   path(points: [number, number][], alpha = 0.6, color: string = INK.line, width = 1.5): void {
     if (alpha <= 0 || points.length < 2) return;
