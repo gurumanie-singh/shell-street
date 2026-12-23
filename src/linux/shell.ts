@@ -79,6 +79,11 @@ export class Shell {
   get now(): Session {
     return this.sessions[this.sessions.length - 1];
   }
+
+  /** Somebody who lives here, or null. Names are typed by the player, so nothing else may answer to them. */
+  private account(name: string): Account | null {
+    return Object.hasOwn(this.accounts, name) ? this.accounts[name] : null;
+  }
   get user(): string {
     return this.now.user;
   }
@@ -108,7 +113,7 @@ export class Shell {
         OLDPWD: this.now.old ?? '',
         '?': String(this.status),
       },
-      homeOf: (u) => this.accounts[u]?.home ?? null,
+      homeOf: (u) => this.account(u)?.home ?? null,
     });
   }
 
@@ -360,7 +365,7 @@ export class Shell {
       else names.push(a);
     }
     const user = names[0] ?? 'root';
-    if (!this.accounts[user]) {
+    if (!this.account(user)) {
       return {
         lines: [plain(`su: user ${user} does not exist or the user entry does not contain all the required fields`)],
         status: 1,

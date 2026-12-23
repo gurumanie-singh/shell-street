@@ -1,0 +1,23 @@
+body {
+  margin: 0;
+  padding: 2rem clamp(1rem, 5vw, 4rem);
+  background: #000;
+  color: #fff6e0;
+  font: 500 clamp(1rem, 2.2vw, 1.5rem) / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+p {
+  margin: 0;
+}
+.who {
+  color: #9ccb86;
+}
+.where {
+  color: #6ca8ff;
+}
+.game {
+  color: #f2c572;
+  margin-top: 1rem;
+}
+a {
+  color: #fff6e0;
+}

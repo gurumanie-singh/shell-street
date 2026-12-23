@@ -67,7 +67,7 @@ export class Game {
     // The street was built the evening before, so file dates look lived in.
     const fs = buildStreet(new Date(this.born - 21 * 3600 * 1000));
     // A save from an older version might point at a folder that has since moved.
-    const stands = (s: Session) => ACCOUNTS[s.user] && fs.find(s.cwd, fs.root, 'root')?.kind === 'dir';
+    const stands = (s: Session) => Object.hasOwn(ACCOUNTS, s.user) && fs.find(s.cwd, fs.root, 'root')?.kind === 'dir';
     const kept = saved?.sessions.every(stands) ? saved.sessions : null;
     this.returning = saved !== null;
     this.shell = new Shell(fs, ACCOUNTS, kept ?? structuredClone(START));

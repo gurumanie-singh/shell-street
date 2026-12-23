@@ -44,6 +44,12 @@ No commands ever run on a server or on your computer. It's all a simulation in t
 
 The rules that keep the street consistent, and the plan for the next houses, are in [DESIGN.md](DESIGN.md).
 
+## Keeping it safe
+
+The published page can only load its own files. It can't run scripts from anywhere else, send anything out, or turn text into HTML. That policy is in `vite.config.ts`. The dev server doesn't apply it, so try new features with `npm run build && npm run preview` too.
+
+The deploy only runs actions pinned to an exact commit, and each job gets only the rights it needs. `tests/safety.test.ts` fails if any of this is loosened. To report a problem, see [SECURITY.md](SECURITY.md).
+
 ## Credits
 
 The lettering is [IBM Plex Mono](https://github.com/IBM/plex), under the SIL Open Font License. The characters, rooms and street are drawn in code, in `src/scenes/`.

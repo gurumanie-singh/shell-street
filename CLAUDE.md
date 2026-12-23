@@ -6,4 +6,6 @@ Read `DESIGN.md` before changing anything a player sees, and `README.md` for whe
 - `npm run build` type-checks everything. Pushing to `main` publishes the site.
 - Look at scenes in the lab (`npm run dev`, then `/lab/?scene=ls&path=~/docs`) at 80 and 43 columns before calling them done.
 - Game text is short, warm and plain. Real output is copied from real Linux, never made up.
+- The published page may only use its own files, and never turns text into HTML. If `tests/safety.test.ts` fails, change the code, not the rule.
+- Look up names the player types with `Object.hasOwn` or a `Map`, never with plain `things[name]`.
 - No frameworks and no runtime dependencies. Scenes are drawn on canvas from the time alone.

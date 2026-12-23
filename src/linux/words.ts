@@ -35,7 +35,9 @@ export function split(line: string, at: Surroundings): Parsed {
   const variable = (from: number): [string, number] | null => {
     const m = /^\$(?:\{(\w+)\}|(\w+|\?))/.exec(line.slice(from));
     if (!m) return null;
-    return [at.vars[m[1] ?? m[2]] ?? '', m[0].length];
+    const name = m[1] ?? m[2];
+    // Only the variables listed here. `$constructor` would otherwise find something inside JavaScript.
+    return [Object.hasOwn(at.vars, name) ? at.vars[name] : '', m[0].length];
   };
 
   let i = 0;
@@ -98,24 +100,46 @@ export function split(line: string, at: Surroundings): Parsed {
   return { ok: true, words: words.flatMap((w) => expand(w, at)) };
 }
 
+const ANY = Symbol('*');
+const ONE = Symbol('?');
+type Mark = string | typeof ANY | typeof ONE;
+
+/** Does a name fit a pattern? It only ever goes back to the last *, so no pattern can make it slow. */
+function fits(name: string, pattern: Mark[]): boolean {
+  let n = 0;
+  let p = 0;
+  let star = -1;
+  let from = 0;
+  while (n < name.length) {
+    if (pattern[p] === ANY) {
+      star = p++;
+      from = n;
+    } else if (pattern[p] === ONE || pattern[p] === name[n]) {
+      n++;
+      p++;
+    } else if (star >= 0) {
+      p = star + 1;
+      n = ++from;
+    } else return false;
+  }
+  while (pattern[p] === ANY) p++;
+  return p === pattern.length;
+}
+
 /** Turns *.txt into the files it matches. No match leaves the word as typed, like bash. */
 function expand(word: Piece[], at: Surroundings): string[] {
   const text = word.map((p) => p.text).join('');
   if (!word.some((p) => p.live && /[*?]/.test(p.text))) return [text];
   const slash = text.lastIndexOf('/');
   const folder = text.slice(0, slash + 1);
-  const escape = (s: string) => s.replace(/[.+^${}()|[\]\\*?]/g, '\\$&');
-  const pattern = word
-    .map((p) => (p.live ? escape(p.text).replace(/\\\*/g, '[^/]*').replace(/\\\?/g, '[^/]') : escape(p.text)))
-    .join('')
-    .slice(escape(folder).length);
   if (/[*?]/.test(folder)) return [text];
+  const mark = (c: string): Mark => (c === '*' ? ANY : c === '?' ? ONE : c);
+  const pattern = word.flatMap((p) => (p.live ? p.text.split('').map(mark) : p.text.split(''))).slice(folder.length);
   const dir = at.fs.find(folder || '.', at.cwd, at.user);
   if (dir?.kind !== 'dir' || !at.fs.can(at.user, dir, 'read')) return [text];
-  const re = new RegExp(`^${pattern}$`);
   const wantsHidden = text.slice(slash + 1).startsWith('.');
   const hits = [...dir.children.keys()]
-    .filter((n) => re.test(n) && (wantsHidden || !n.startsWith('.')))
+    .filter((n) => fits(n, pattern) && (wantsHidden || !n.startsWith('.')))
     .sort(byName);
   return hits.length ? hits.map((h) => folder + h) : [text];
 }

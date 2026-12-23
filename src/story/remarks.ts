@@ -28,7 +28,11 @@ function closest(word: string, names: string[]): string | null {
 
 const SENTENCE = /^(where|what|who|how|why|when|which|is|are|can|could|do|does|i|i'm|im|go|open|look|read|show|tell|please|help|enter|walk|turn|find|list|print|get|give|hello|hi|hey|yes|no|ok)$/i;
 
-const WINDOWS: Record<string, string> = { dir: 'ls', cls: 'clear', chdir: 'cd' };
+const WINDOWS = new Map([
+  ['dir', 'ls'],
+  ['cls', 'clear'],
+  ['chdir', 'cd'],
+]);
 
 function unknown(out: Outcome, shell: Shell): string {
   const { command, args } = out;
@@ -44,7 +48,7 @@ function unknown(out: Outcome, shell: Shell): string {
     const names = [...shell.cwd.children.keys()];
     if (/^[-.~/]/.test(rest) || names.includes(rest.replace(/\/$/, ''))) return `So close! It only needs a space: \`${verb} ${rest}\``;
   }
-  if (WINDOWS[lower]) return `That's how you'd say it on Windows. On Linux it's \`${WINDOWS[lower]}\`.`;
+  if (WINDOWS.has(lower)) return `That's how you'd say it on Windows. On Linux it's \`${WINDOWS.get(lower)}\`.`;
   if (command.includes('/')) return "Typing a path on its own asks Linux to run it like a program. You probably want a command in front of it.";
   if (args.length >= 2 || (SENTENCE.test(command) && lower !== 'help')) {
     return "A terminal doesn't speak English, only commands. If you'd like a nudge, type `hint`.";
