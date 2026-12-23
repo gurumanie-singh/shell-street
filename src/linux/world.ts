@@ -1,140 +1,119 @@
 // Everything that exists on Shell Street. To add a house, add a user here.
 
-import { FileSystem, type Sprout } from './fs';
+import { FileSystem, clone, newDir, type Dir, type Node, type Sprout } from './fs';
 import type { Account } from './shell';
+import * as T from './texts';
+
+export { GIBBERISH } from './texts';
 
 export const ACCOUNTS: Record<string, Account> = {
-  root: { password: null, home: '/root' },
+  root: { password: 'seashell', home: '/root' },
   player: { password: null, home: '/home/player' },
   alex: { password: 'lantern', home: '/home/alex' },
-  nova: { password: null, home: '/home/nova' },
-  remy: { password: null, home: '/home/remy' },
+  nova: { password: 'comet', home: '/home/nova' },
+  remy: { password: 'peanut', home: '/home/remy' },
 };
 
-const NOTES = `Don't forget:
-- water the plant
-- give Alex his blueprint back
-  (it's in docs, I think)
-- stop writing "I think"
-`;
+const PROGRAMS = 'bash cat cp echo ls mkdir mv pwd rm rmdir su touch whoami'.split(' ');
 
-const LOANS = `Borrowed from docs
+/** Somebody's house. Only they can get in, and it can't be taken away. */
+const home = (owner: string, dir: Record<string, Sprout | string>): Sprout => ({ owner, mode: 0o750, fixed: true, dir });
 
-blueprint.txt    the raccoon
-scissors         the raccoon
-my other pen     also the raccoon
+const STREET: Record<string, Sprout> = {
+  bin: { fixed: true, dir: Object.fromEntries(PROGRAMS.map((n) => [n, { mode: 0o755, text: T.PROGRAM }])) },
+  etc: {
+    fixed: true,
+    dir: {
+      hostname: 'shell-street\n',
+      passwd: T.PASSWD,
+      shadow: { mode: 0o640, text: 'nice try\n' },
+    },
+  },
+  home: {
+    fixed: true,
+    dir: {
+      player: home('player', {
+        '.secret.txt': T.SECRET,
+        docs: { dir: { drafts: { dir: { 'novel.txt': T.NOVEL, 'poem.txt': T.POEM } }, 'loans.txt': T.LOANS } },
+        downloads: { dir: { 'blueprint.txt': T.BLUEPRINT, 'funny-cat.gif': T.PICTURE } },
+        'notes.txt': T.NOTES,
+      }),
+      alex: home('alex', {
+        'plans.txt': T.PLANS,
+        'thank-you.txt': T.THANKS,
+        workshop: { dir: { 'tools.txt': T.TOOLS } },
+      }),
+      nova: home('nova', {
+        album: { dir: { 'blurry.txt': T.BLURRY, 'moon.txt': T.MOON } },
+        'star-map.txt': T.STAR_MAP,
+        'to-do.txt': T.TO_DO,
+        'untitled.txt': T.COMET,
+      }),
+      remy: home('remy', {
+        'clear-out.txt': T.CLEAR_OUT,
+        'crumbs.txt': T.CRUMBS,
+        hangar: { dir: { 'arrow.txt': T.ARROW, 'glider.txt': T.GLIDER } },
+        ...Object.fromEntries(T.RECEIPTS.map((text, i) => [`receipt-${i + 1}.txt`, text])),
+        shoebox: { dir: {} },
+      }),
+    },
+  },
+  root: {
+    mode: 0o700,
+    fixed: true,
+    dir: {
+      'cobweb.txt': T.COBWEB,
+      'lens.txt': T.LENS,
+      'manual.txt': T.MANUAL,
+      stores: { dir: { 'oil.txt': T.OIL, 'shells.txt': T.SHELLS } },
+    },
+  },
+  tmp: { mode: 0o1777, fixed: true, dir: {} },
+};
 
-(He lives in downloads.)
-`;
-
-const BLUEPRINT = `+--------------------------------+
-|                                |
-|  [door]     one new room       |
-|             goes right here    |
-|                                |
-+--------------------------------+
-Property of Alex, next door.
-Found this? Come on over!
-My password is: lantern
-`;
-
-const POEM = `Roses are red,
-my prompt ends in $,
-this one is unfinished,
-I ran out of
-`;
-
-const NOVEL = `Chapter 1
-
-It was a dark and stormy night, and somebody
-had not run ls yet.
-
-(more soon)
-`;
-
-const SECRET = `You found a hidden file!
-Names that start with a dot stay out of sight
-until someone asks for them with ls -a.
-`;
-
-const THANKS = `To my favourite neighbour,
-
-You found it! I was sure I'd have to draw
-the whole thing again.
-
-There's a spot next to the workshop that would
-make a lovely new room. Come back soon and
-we'll build it together.
-
-Alex
-`;
-
-const PLANS = `[x] get the blueprint back
-[ ] pick a spot
-[ ] build the room
-[ ] throw a party in the room
-`;
-
-const PASSWD = `root:x:0:0:keeper of the lighthouse:/root:/bin/bash
-player:x:1000:1000:you:/home/player:/bin/bash
-alex:x:1001:1001:Alex, next door:/home/alex:/bin/bash
-nova:x:1002:1002:Nova:/home/nova:/bin/bash
-remy:x:1003:1003:Remy:/home/remy:/bin/bash
-`;
-
-/** Programs and pictures are not text, so cat makes a mess of them. */
-export const GIBBERISH = '\uFFFD';
-const program = `${GIBBERISH}ELF${GIBBERISH}${GIBBERISH}@${GIBBERISH}8${GIBBERISH}${GIBBERISH}>${GIBBERISH}%${GIBBERISH}&${GIBBERISH}=${GIBBERISH}${GIBBERISH}#\n`;
-const gif = `GIF89a${GIBBERISH}${GIBBERISH}!${GIBBERISH}NETSCAPE2.0${GIBBERISH}${GIBBERISH},${GIBBERISH}^${GIBBERISH}@${GIBBERISH}${GIBBERISH}~${GIBBERISH};\n`;
-
-const bin = (names: string): Record<string, Sprout> =>
-  Object.fromEntries(names.split(' ').map((n) => [n, { mode: 0o755, text: program }]));
+/** Things that aren't there from the start, but turn up when the story needs them. */
+const POST = new Map<string, Sprout>([
+  ['/home/alex/letter.txt', { owner: 'alex', text: T.LETTER }],
+  ['/home/alex/party', { owner: 'alex', dir: {} }],
+  ['/home/alex/party/guest-list.txt', { owner: 'alex', text: '' }],
+  ['/home/nova/comet.txt', { owner: 'nova', text: T.COMET }],
+  ['/home/nova/plane.txt', { owner: 'nova', text: T.PLANE }],
+  ['/home/remy/.keeper.txt', { owner: 'remy', text: T.KEEPER }],
+]);
 
 /** `born` is when this street was built, so file dates look recent to whoever is playing. */
-export function buildStreet(born: Date): FileSystem {
-  return new FileSystem(
-    {
-      bin: { dir: bin('bash cat echo ls pwd su whoami') },
-      etc: {
-        dir: {
-          hostname: 'shell-street\n',
-          passwd: PASSWD,
-          shadow: { mode: 0o640, text: 'nice try\n' },
-        },
-      },
-      home: {
-        dir: {
-          player: {
-            owner: 'player',
-            mode: 0o750,
-            dir: {
-              '.secret.txt': SECRET,
-              docs: {
-                dir: {
-                  drafts: { dir: { 'novel.txt': NOVEL, 'poem.txt': POEM } },
-                  'loans.txt': LOANS,
-                },
-              },
-              downloads: { dir: { 'blueprint.txt': BLUEPRINT, 'funny-cat.gif': gif } },
-              'notes.txt': NOTES,
-            },
-          },
-          alex: {
-            owner: 'alex',
-            mode: 0o750,
-            dir: {
-              'plans.txt': PLANS,
-              'thank-you.txt': THANKS,
-              workshop: { dir: {} },
-            },
-          },
-          nova: { owner: 'nova', mode: 0o750, dir: {} },
-          remy: { owner: 'remy', mode: 0o750, dir: {} },
-        },
-      },
-      root: { mode: 0o700, dir: {} },
-      tmp: { mode: 0o1777, dir: {} },
-    },
-    born,
-  );
+export const buildStreet = (born: Date): FileSystem => new FileSystem(STREET, born);
+
+/** The street as it was before anybody touched it. Things are copied from here, and nothing in it ever changes. */
+const pristine = buildStreet(new Date(0));
+const parcels = new FileSystem(Object.fromEntries([...POST].map(([path, it]) => [path.replaceAll('/', ':'), it])), new Date(0));
+
+/** These arrive by themselves, so nobody has to be told that they were missing. */
+export const LETTERS: ReadonlySet<string> = new Set(['/home/alex/letter.txt', '/home/nova/plane.txt', '/home/remy/.keeper.txt']);
+
+/** The things that belong to everybody. Even root can't do without them for long. */
+export const SHARED = [...PROGRAMS.map((n) => `/bin/${n}`), '/etc/hostname', '/etc/passwd', '/etc/shadow'];
+
+/**
+ * Makes sure something is where the story needs it, with every folder on the way there.
+ * Returns true if it wasn't there yet.
+ */
+export function bring(fs: FileSystem, path: string, now: Date): boolean {
+  const parts = path.split('/').filter(Boolean);
+  let dir: Dir = fs.root;
+  let missing = false;
+  for (const [i, name] of parts.entries()) {
+    const here = '/' + parts.slice(0, i + 1).join('/');
+    const model: Node | null = parcels.at('/' + here.replaceAll('/', ':')) ?? pristine.at(here);
+    const owner = model?.owner ?? dir.owner;
+    let node: Node | undefined = dir.children.get(name);
+    if (node?.kind !== (model?.kind ?? 'dir')) {
+      // Only what's asked for comes back. The rest of a folder stays gone.
+      node = model?.kind === 'file' ? clone(model, owner, now) : newDir(owner, now);
+      fs.add(dir, name, node, now, Infinity);
+      missing = true;
+    }
+    if (node.kind === 'dir') dir = node;
+  }
+  return missing;
 }

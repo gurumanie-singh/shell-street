@@ -1,21 +1,20 @@
 // Ties everything together: a typed line goes to the shell, the shell's answer becomes
 // a scene, and the story decides what to say about it.
 
+import { apply, changes } from './linux/diff';
 import type { Line } from './linux/listing';
 import { Shell, type Outcome, type Session } from './linux/shell';
 import { ACCOUNTS, buildStreet } from './linux/world';
+import { scenesFor } from './scenes/acting';
 import type { Ctx } from './scenes/box';
 import { finaleScene } from './scenes/finale';
 import { knockScene } from './scenes/knock';
-import { lookScene } from './scenes/look';
+import { lampScene } from './scenes/lamp';
 import { mapScene } from './scenes/map';
-import { oopsScene } from './scenes/oops';
-import { readScene } from './scenes/read';
-import type { Scene } from './scenes/stage';
+import { partyScene } from './scenes/party';
+import { hatOf } from './scenes/sprites';
 import { titleScene } from './scenes/title';
-import { walkScene } from './scenes/walk';
-import { whereScene } from './scenes/where';
-import { forget, fresh, load, save } from './story/progress';
+import { forget, fresh, load, save, type Game as Kept } from './story/progress';
 import { HELLO } from './story/steps';
 import { Story } from './story/story';
 import { Player } from './ui/player';
@@ -61,13 +60,25 @@ export class Game {
     this.player = new Player(this.term, this.walker);
   }
 
+  /** The street as the player left it. */
+  private street(saved: Kept | null) {
+    // It was built the evening before, so file dates look lived in.
+    const built = () => buildStreet(new Date(this.born - 21 * 3600 * 1000));
+    const fs = built();
+    try {
+      if (saved) apply(fs, saved.street);
+      return fs;
+    } catch {
+      return built();
+    }
+  }
+
   private boot(): void {
     const saved = load();
     this.born = saved?.born ?? Date.now();
-    // The street was built the evening before, so file dates look lived in.
-    const fs = buildStreet(new Date(this.born - 21 * 3600 * 1000));
+    const fs = this.street(saved);
     // A save from an older version might point at a folder that has since moved.
-    const stands = (s: Session) => Object.hasOwn(ACCOUNTS, s.user) && fs.find(s.cwd, fs.root, 'root')?.kind === 'dir';
+    const stands = (s: Session) => Object.hasOwn(ACCOUNTS, s.user) && fs.at(s.cwd)?.kind === 'dir';
     const kept = saved?.sessions.every(stands) ? saved.sessions : null;
     this.returning = saved !== null;
     this.shell = new Shell(fs, ACCOUNTS, kept ?? structuredClone(START));
@@ -77,10 +88,11 @@ export class Game {
   }
 
   private save(): void {
-    save({ born: this.born, sessions: this.shell.sessions, history: this.shell.history, progress: this.story.progress });
+    const { fs, sessions, history } = this.shell;
+    save({ born: this.born, sessions, history, street: changes(buildStreet(fs.born), fs), progress: this.story.progress });
   }
 
-  private ctx(kind: string): Ctx {
+  private ctx = (kind: string): Ctx => {
     const p = this.story.progress;
     const first = !p.told.has(`saw:${kind}`);
     p.told.add(`saw:${kind}`);
@@ -88,13 +100,14 @@ export class Game {
       fs: this.shell.fs,
       lit: new Set(p.lit),
       known: new Set(p.known),
+      lamp: !this.story.step,
       cols: this.term.grid.cols,
       cwd: this.shell.now.cwd,
       user: this.shell.user,
-      hat: this.shell.user === 'alex',
+      hat: hatOf(this.shell.user),
       first,
     };
-  }
+  };
 
   /* ---------- the opening ---------- */
 
@@ -144,7 +157,7 @@ export class Game {
     this.term.prompt(this.label());
     if (from && !calm()) {
       this.term.awaitCaret(true);
-      await this.walker.go(from, this.player.caretSpot(), 0.42, () => this.term.grid.cw, this.shell.user === 'alex', puzzled);
+      await this.walker.go(from, this.player.caretSpot(), 0.42, () => this.term.grid.cw, hatOf(this.shell.user), puzzled);
       this.term.awaitCaret(false);
     }
     const { step } = this.story;
@@ -189,9 +202,14 @@ export class Game {
   private async react(out: Outcome): Promise<boolean> {
     const { lines, finale } = this.story.after(out);
     this.save();
-    if (finale) await this.player.play(finaleScene(this.ctx('finale')), { still: calm(), linger: true });
+    if (finale === 'root') {
+      // The very end: the last light, and then the party.
+      await this.player.play(lampScene(this.ctx('finale')), { still: calm() });
+      this.speak(lines.splice(0, 1));
+      await this.player.play(partyScene(this.ctx('finale')), { still: calm(), linger: true });
+    } else if (finale) await this.player.play(finaleScene(this.ctx('finale'), finale), { still: calm(), linger: true });
     this.speak(lines);
-    return finale;
+    return finale !== null;
   }
 
   private speak(lines: string[]): void {
@@ -202,26 +220,7 @@ export class Game {
   /** Acts a command out and prints what real Linux would print. Returns whether there was a scene. */
   private async act(out: Outcome): Promise<boolean> {
     const { act, lines } = out;
-    const scenes: { scene: Scene; rate: number }[] = [];
-    const p = this.story.progress;
-    if (act.kind === 'pwd') {
-      const c = this.ctx('pwd');
-      scenes.push({ scene: whereScene(c), rate: c.first ? 1 : 1.8 });
-    } else if (act.kind === 'ls') {
-      for (const f of act.folders.slice(0, 3)) {
-        const c = this.ctx('ls');
-        scenes.push({ scene: lookScene(c, f.path, f.entries), rate: c.first ? 1 : p.lit.has(f.path) ? 1.5 : 1.15 });
-      }
-    } else if (act.kind === 'cd') {
-      const c = this.ctx('cd');
-      scenes.push({ scene: walkScene(c, act.from, act.to), rate: c.first ? 1 : 1.45 });
-    } else if (act.kind === 'cat') {
-      const c = this.ctx('cat');
-      scenes.push({ scene: readScene(c, act.files), rate: c.first ? 1 : 1.4 });
-    } else if (act.kind === 'fail') {
-      scenes.push({ scene: oopsScene(this.ctx('oops'), act.command, act.why, act.name), rate: 1.2 });
-    }
-
+    const scenes = scenesFor(act, this.ctx);
     let printed = 0;
     const upTo = (n: number) => {
       while (printed < Math.min(n, lines.length)) this.term.print(lines[printed++]);

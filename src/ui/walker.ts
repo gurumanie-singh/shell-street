@@ -1,6 +1,6 @@
 // The cursor while it's between places: hopping from the prompt into a scene, and back again.
 
-import { hero } from '../scenes/sprites';
+import { hero, type Hat } from '../scenes/sprites';
 import { FONT, FONT_WEIGHT, INK, hop, hump, smooth, type Point } from '../scenes/stage';
 
 /** Where to stand, and how big one cell of the terminal is there. */
@@ -24,7 +24,7 @@ export class Walker {
   }
 
   /** Draws one moment of a hop. k runs from 0 to 1. Returns false when there's nowhere to go. */
-  show(from: Spot, to: Spot, k: number, cw: number, hat: boolean, puzzled = false): boolean {
+  show(from: Spot, to: Spot, k: number, cw: number, hat: Hat | null, puzzled = false): boolean {
     const a = from();
     const b = to();
     if (!a || !b) {
@@ -61,7 +61,7 @@ export class Walker {
   }
 
   /** Plays a whole hop by itself. */
-  async go(from: Spot, to: Spot, seconds: number, cw: () => number, hat: boolean, puzzled = false): Promise<void> {
+  async go(from: Spot, to: Spot, seconds: number, cw: () => number, hat: Hat | null, puzzled = false): Promise<void> {
     const time = puzzled ? 0.8 : seconds;
     const id = ++this.run;
     const start = performance.now();

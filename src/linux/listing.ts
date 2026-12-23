@@ -1,6 +1,7 @@
 // Formats `ls` output the way GNU ls does, down to the column widths.
 
 import { byName, type Dir, type Node } from './fs';
+import { asNeeded } from './quote';
 
 export interface Span {
   text: string;
@@ -24,10 +25,21 @@ export function entriesOf(dir: Dir, hidden: 'none' | 'almost' | 'all'): Entry[] 
     .sort((a, b) => byName(a.name, b.name));
 }
 
-const tone = (e: Entry): Span => (e.node.kind === 'dir' ? { text: e.name, tone: 'dir' } : { text: e.name });
+/**
+ * Names the way ls writes them. A name with a space in it gets quotes, and when `level` is set,
+ * the others move over by one so that all the names still line up. `level` can also be the names to line up with.
+ */
+export function labels(entries: Entry[], level: boolean | string[]): string[] {
+  const names = entries.map((e) => asNeeded(e.name));
+  const odd = (Array.isArray(level) ? level : entries.map((e) => e.name)).some((n) => asNeeded(n) !== n);
+  return level && odd ? names.map((n, i) => (n === entries[i].name ? ` ${n}` : n)) : names;
+}
+
+const tone = (e: Entry, label: string): Span => (e.node.kind === 'dir' ? { text: label, tone: 'dir' } : { text: label });
 
 /** Column layout, following calculate_columns() and print_many_per_line() in coreutils' ls.c. */
-export function columns(entries: Entry[], width: number): Line[] {
+export function columns(entries: Entry[], width: number, level: boolean | string[] = true): Line[] {
+  const names = labels(entries, level);
   const n = entries.length;
   if (n === 0) return [];
   const MIN = 3;
@@ -37,9 +49,9 @@ export function columns(entries: Entry[], width: number): Line[] {
   for (let tryCols = most; tryCols >= 1; tryCols--) {
     const w = new Array<number>(tryCols).fill(MIN);
     const rows = Math.ceil(n / tryCols);
-    entries.forEach((e, i) => {
+    entries.forEach((_, i) => {
       const c = Math.floor(i / rows);
-      w[c] = Math.max(w[c], e.name.length + (c === tryCols - 1 ? 0 : 2));
+      w[c] = Math.max(w[c], names[i].length + (c === tryCols - 1 ? 0 : 2));
     });
     const total = w.reduce((a, b) => a + b, 0);
     if (total < width || tryCols === 1) {
@@ -53,8 +65,8 @@ export function columns(entries: Entry[], width: number): Line[] {
   for (let r = 0; r < rows; r++) {
     const line: Line = [];
     for (let i = r, c = 0; i < n; i += rows, c++) {
-      line.push(tone(entries[i]));
-      if (i + rows < n) line.push({ text: ' '.repeat(widths[c] - entries[i].name.length) });
+      line.push(tone(entries[i], names[i]));
+      if (i + rows < n) line.push({ text: ' '.repeat(widths[c] - names[i].length) });
     }
     lines.push(line);
   }
@@ -107,7 +119,8 @@ export function longListing(entries: Entry[], opts: { human: boolean; total: boo
     owner: widest((n) => n.owner),
     size: widest(size),
   };
-  const lines: Line[] = entries.map((e) => [
+  const names = labels(entries, true);
+  const lines: Line[] = entries.map((e, i) => [
     {
       text:
         [
@@ -119,7 +132,7 @@ export function longListing(entries: Entry[], opts: { human: boolean; total: boo
           stamp(e.node.mtime, opts.now),
         ].join(' ') + ' ',
     },
-    tone(e),
+    tone(e, names[i]),
   ]);
   if (opts.total) {
     const blocks = entries.reduce((sum, e) => sum + blocksOf(e.node), 0);

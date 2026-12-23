@@ -1,13 +1,19 @@
 // A small, honest model of a Linux filesystem: folders, files, owners and permissions.
 // Nothing here knows about the game. It only answers the questions a real shell would ask.
 
-export type ErrorCode = 'ENOENT' | 'ENOTDIR' | 'EACCES' | 'EISDIR';
+export type ErrorCode = 'ENOENT' | 'ENOTDIR' | 'EACCES' | 'EISDIR' | 'EEXIST' | 'ENOTEMPTY' | 'EPERM' | 'EBUSY' | 'EINVAL' | 'ENOSPC';
 
 export const ERROR_TEXT: Record<ErrorCode, string> = {
   ENOENT: 'No such file or directory',
   ENOTDIR: 'Not a directory',
   EACCES: 'Permission denied',
   EISDIR: 'Is a directory',
+  EEXIST: 'File exists',
+  ENOTEMPTY: 'Directory not empty',
+  EPERM: 'Operation not permitted',
+  EBUSY: 'Device or resource busy',
+  EINVAL: 'Invalid argument',
+  ENOSPC: 'No space left on device',
 };
 
 export class FsError extends Error {
@@ -24,6 +30,8 @@ interface Common {
   mode: number;
   mtime: Date;
   parent: Dir;
+  /** Part of the street itself. Linux keeps folders like this in place, even for root. */
+  fixed?: boolean;
 }
 
 export interface File extends Common {
@@ -46,9 +54,13 @@ export interface Sprout {
   owner?: string;
   mode?: number;
   mtime?: string;
+  fixed?: boolean;
   text?: string;
   dir?: Record<string, Sprout | string>;
 }
+
+/** How many files and folders the disk has space for. */
+const DISK = 600;
 
 export class FileSystem {
   readonly root: Dir;
@@ -75,6 +87,7 @@ export class FileSystem {
         owner: s.owner ?? into.owner,
         mtime: s.mtime ? new Date(s.mtime) : this.born,
         parent: into,
+        ...(s.fixed && { fixed: true }),
       };
       if (s.dir) {
         const dir: Dir = { ...common, kind: 'dir', mode: s.mode ?? 0o755, children: new Map() };
@@ -132,6 +145,65 @@ export class FileSystem {
     if (node.kind !== 'dir') throw new FsError('ENOTDIR');
     return node;
   }
+
+  /** Whatever is at a full path, or null. */
+  at(path: string): Node | null {
+    return this.find(path, this.root, 'root');
+  }
+
+  /** Is this still somewhere in the tree? */
+  holds(node: Node): boolean {
+    let here = node;
+    while (here.parent !== here) {
+      if (here.parent.children.get(here.name) !== here) return false;
+      here = here.parent;
+    }
+    return here === this.root;
+  }
+
+  /** Puts something in a folder, taking the place of whatever had that name. */
+  add(dir: Dir, name: string, node: Node, now: Date, space = DISK): void {
+    if (count(this.root) + count(node) > space) throw new FsError('ENOSPC');
+    node.name = name;
+    node.parent = dir;
+    dir.children.set(name, node);
+    dir.mtime = now;
+  }
+
+  remove(node: Node, now: Date): void {
+    node.parent.children.delete(node.name);
+    node.parent.mtime = now;
+  }
+}
+
+const count = (node: Node): number => (node.kind === 'file' ? 1 : [...node.children.values()].reduce((n, c) => n + count(c), 1));
+
+export const newFile = (owner: string, text: string, now: Date): File => ({ kind: 'file', name: '', owner, mode: 0o644, mtime: now, text, parent: null as unknown as Dir });
+export const newDir = (owner: string, now: Date): Dir => ({ kind: 'dir', name: '', owner, mode: 0o755, mtime: now, children: new Map(), parent: null as unknown as Dir });
+
+/** A copy with everything in it. It belongs to whoever made it. */
+export function clone(node: Node, owner: string, now: Date | null): Node {
+  const copy: Node = node.kind === 'file' ? newFile(owner, node.text, now ?? node.mtime) : newDir(owner, now ?? node.mtime);
+  copy.mode = node.mode;
+  if (node.kind === 'dir' && copy.kind === 'dir') {
+    for (const child of node.children.values()) {
+      const c = clone(child, owner, now);
+      c.name = child.name;
+      c.parent = copy;
+      copy.children.set(child.name, c);
+    }
+  }
+  return copy;
+}
+
+/** Is `node` the folder itself, or anywhere inside it? */
+export function within(node: Node, dir: Node): boolean {
+  let here = node;
+  while (here !== dir) {
+    if (here.parent === here) return false;
+    here = here.parent;
+  }
+  return true;
 }
 
 /** The full path of a node, starting from /. */

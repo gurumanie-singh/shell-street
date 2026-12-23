@@ -214,7 +214,7 @@ export class Player {
         if (e && from && played.t < e.to) {
           const k = seg(played.t, e.from, e.to);
           // Wide awake first, then the jump.
-          this.walker.show(start, this.spot(played, e.land), k, this.term.grid.cw, scene.hat ?? false);
+          this.walker.show(start, this.spot(played, e.land), k, this.term.grid.cw, scene.hat ?? null);
         } else this.walker.hide();
         if (!waiting && played.t >= scene.end) return finish();
         requestAnimationFrame(frame);

@@ -1,27 +1,11 @@
 // Runs the same commands in a real bash and in the street's pretend one, and expects the same answers.
-// The street copies GNU coreutils, which most Linux systems use. Ubuntu 25.10 and later ship a rewrite
-// that words some errors differently, so the comparison is skipped there.
 
-import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, chownSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync as readable } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { FileSystem, type Sprout } from '../src/linux/fs';
-import { Shell } from '../src/linux/shell';
+import { dropHome, isGnu, leftIn, makeHome, pretend, real, type Seed } from './both';
 
-const isGnu = process.platform === 'linux' && spawnSync('ls', ['--version']).stdout.toString().includes('GNU coreutils');
-const isRoot = process.getuid?.() === 0;
-const uid = isRoot ? 65534 : (process.getuid?.() ?? 0);
-const gid = isRoot ? 65534 : (process.getgid?.() ?? 0);
-const id = (flag: string) => (isGnu ? execFileSync('id', [flag, String(uid)]).toString().trim() : '');
-const me = id('-un');
-const group = id('-gn');
-
-const born = new Date(Date.now() - 36 * 3600 * 1000);
-born.setSeconds(0, 0);
-
-const tree: Record<string, Sprout | string> = {
+const tree: Seed = {
   docs: { dir: { drafts: { dir: { 'poem.txt': 'one\ntwo\n' } }, 'loans.txt': 'a\n\n  b\n' } },
   downloads: { dir: { 'blueprint.txt': 'x'.repeat(5000) + '\n', 'funny-cat.gif': 'gif\n' } },
   empty: { dir: {} },
@@ -32,6 +16,7 @@ const tree: Record<string, Sprout | string> = {
         .map((n) => [n, n + '\n']),
     ),
   },
+  odd: { dir: { 'my dir': { dir: { 'a.txt': 'a\n' } }, 'my file.txt': 'spaces\n', "it's mine.txt": 'apostrophe\n', 'cost$5.txt': 'dollar\n', 'plain.txt': 'plain\n' } },
   locked: { mode: 0o000, dir: { 'inside.txt': 'no\n' } },
   'private.txt': { mode: 0o000, text: 'no\n' },
   'notes.txt': 'hello\nthere\n',
@@ -40,57 +25,13 @@ const tree: Record<string, Sprout | string> = {
 
 let root: string;
 
-function plant(at: string, seed: Record<string, Sprout | string>): void {
-  for (const [name, raw] of Object.entries(seed)) {
-    const s: Sprout = typeof raw === 'string' ? { text: raw } : raw;
-    const path = join(at, name);
-    if (s.dir) {
-      mkdirSync(path);
-      plant(path, s.dir);
-    } else writeFileSync(path, s.text ?? '');
-    chmodSync(path, s.mode ?? (s.dir ? 0o755 : 0o644));
-    if (isRoot) chownSync(path, uid, gid);
-    utimesSync(path, born, born);
-  }
-}
-
-function real(script: string): string {
-  const setup = `cd "$1"; ls() { command ls -C -w 80 -T 0 --color=never "$@"; }; eval "$2" 2>&1`;
-  const args = ['--noprofile', '--norc', '-c', setup, 'bash', join(root, 'home'), script];
-  const r = isRoot
-    ? spawnSync('setpriv', [`--reuid=${uid}`, `--regid=${gid}`, '--clear-groups', 'bash', ...args], { env: { ...process.env, LC_ALL: 'C.UTF-8', HOME: join(root, 'home') } })
-    : spawnSync('bash', args, { env: { ...process.env, LC_ALL: 'C.UTF-8', HOME: join(root, 'home') } });
-  return r.stdout
-    .toString()
-    .replaceAll(/bash: line \d+: /g, 'bash: ')
-    .replaceAll(root, '')
-    .replaceAll(new RegExp(`\\b${me} ${group}\\b`, 'g'), 'player player')
-    .replace(/\n$/, '');
-}
-
-function pretend(script: string): string {
-  const fs = new FileSystem({ home: { owner: 'player', dir: tree } }, born);
-  const shell = new Shell(fs, { player: { password: null, home: '/home' } }, [{ user: 'player', cwd: '/home', old: null, login: true }]);
-  return script
-    .split('; ')
-    .flatMap((line) => shell.run(line).lines.map((l) => l.map((s) => s.text).join('')))
-    .join('\n');
-}
-
-describe.runIf(isGnu)('matches real Linux', () => {
+describe.runIf(isGnu)('looking around matches real Linux', () => {
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), 'street-'));
-    chmodSync(root, 0o755);
-    mkdirSync(join(root, 'home'));
-    plant(join(root, 'home'), tree);
-    chmodSync(join(root, 'home'), 0o755);
-    if (isRoot) chownSync(join(root, 'home'), uid, gid);
-    utimesSync(join(root, 'home'), born, born);
-    utimesSync(root, born, born);
+    root = makeHome(tree);
   });
   afterAll(() => {
     chmodSync(join(root, 'home', 'locked'), 0o755);
-    rmSync(root, { recursive: true, force: true });
+    dropHome(root);
   });
 
   it.each([
@@ -163,12 +104,200 @@ describe.runIf(isGnu)('matches real Linux', () => {
     './docs',
     './nowhere',
     'ls; cd docs; ls; cat loans.txt; cd ..; cd downloads; ls',
+    'ls odd',
+    'ls -1 odd',
+    'ls -a odd',
+    'ls -l odd',
+    'ls odd docs',
+    'cd odd; ls "my dir" plain.txt',
+    'cd odd; ls "my dir" docs',
+    'cd odd; cat "my file.txt"',
+    'cd odd; cat my\\ file.txt',
+    'cd odd; cat "it\'s mine.txt"',
+    'cat "no such file"',
+    'cat "it\'s gone"',
+    'ls "no such file"',
+    'ls "it\'s gone"',
+    'cd "no such dir"',
   ])('%s', (script) => {
-    expect(pretend(script)).toBe(real(script));
+    expect(pretend(tree, script).said).toBe(real(root, script));
   });
 
   it('cd -x', () => {
     // The usage line under it changes between versions of bash.
-    expect(pretend('cd -x').split('\n')[0]).toBe(real('cd -x').split('\n')[0]);
+    expect(pretend(tree, 'cd -x').said.split('\n')[0]).toBe(real(root, 'cd -x').split('\n')[0]);
+  });
+});
+
+const mess: Seed = {
+  docs: { dir: { drafts: { dir: { 'poem.txt': 'poem\n' } }, box: { dir: {} }, 'a.txt': 'a in docs\n' } },
+  box: { dir: { drafts: { dir: { deep: { dir: {} } } }, 'a.txt': 'a in box\n' } },
+  empty: { dir: {} },
+  stuck: { mode: 0o555, dir: { 'glued.txt': 'glued\n' } },
+  'notes.txt': 'hello\n',
+  'other.txt': 'other\n',
+  'private.txt': { mode: 0o000, text: 'no\n' },
+  'my file.txt': 'spaces\n',
+  'receipt-1.txt': '1\n',
+  'receipt-2.txt': '2\n',
+};
+
+describe.runIf(isGnu)('changing things matches real Linux', () => {
+  it.each([
+    'mkdir',
+    'mkdir new; ls',
+    'mkdir a b c; ls',
+    'mkdir docs',
+    'mkdir docs/',
+    'mkdir docs/new; ls docs',
+    'mkdir x docs y; ls',
+    'mkdir nowhere/x',
+    'mkdir notes.txt/x',
+    'mkdir -p a/b/c; ls a/b',
+    'mkdir -p docs; mkdir -p docs/drafts/more; ls docs/drafts',
+    'mkdir -p notes.txt',
+    'mkdir -p notes.txt/x',
+    'mkdir -v x',
+    'mkdir -pv p/q',
+    'mkdir -z x',
+    "mkdir ''",
+    'mkdir .',
+    'mkdir ..',
+    'mkdir stuck/x',
+    "mkdir 'my dir' 'my dir'; ls",
+    'mkdir ~/there; cd there; ls -a',
+    'cd docs; mkdir ../here; ls ..',
+    'touch',
+    'touch new.txt; ls; cat new.txt',
+    'touch notes.txt; cat notes.txt',
+    'touch a.txt c.txt; ls',
+    'touch docs/new.txt; ls docs',
+    'touch nowhere/x',
+    'touch notes.txt/',
+    'touch notes.txt/x',
+    'touch new/',
+    'touch docs/',
+    "touch ''",
+    'touch -c nope.txt; ls',
+    'touch stuck/x',
+    "touch 'a b.txt' \"it's.txt\"; ls",
+    'cd empty; touch .hidden; ls; ls -A',
+    'cp',
+    'cp notes.txt',
+    'cp notes.txt copy.txt; ls; cat copy.txt',
+    'cp notes.txt other.txt; cat other.txt',
+    'cp notes.txt docs; ls docs',
+    'cp notes.txt docs/; ls docs',
+    'cp notes.txt docs/new.txt; cat docs/new.txt',
+    'cp docs/a.txt .; ls',
+    'cp notes.txt other.txt docs; ls docs',
+    'cp nope x',
+    'cp nope docs',
+    'cp docs x',
+    'cp docs notes.txt box; ls box',
+    'cp -r docs new; ls new',
+    'cp -r docs empty; ls empty/docs',
+    'cp -r docs box; ls box/docs',
+    'cp -r docs/drafts box; ls box/drafts',
+    'cp notes.txt notes.txt',
+    'cp notes.txt .',
+    'cp notes.txt nowhere/x',
+    'cp notes.txt nowhere/',
+    'cp notes.txt nowhere/deeper/',
+    'cp notes.txt docs/a.txt x',
+    'cp notes.txt docs/a.txt other.txt',
+    'cp docs/a.txt box/a.txt empty; ls empty',
+    'cp -r docs notes.txt',
+    'cp notes.txt other.txt nope docs; ls docs',
+    'cp private.txt x',
+    'cp notes.txt stuck',
+    'cp notes.txt private.txt',
+    'cp -v notes.txt copy.txt',
+    "cp 'my file.txt' 'your file.txt'; ls",
+    'cp *.txt empty; ls empty',
+    'cp -z a b',
+    'mv',
+    'mv notes.txt',
+    'mv notes.txt new.txt; ls; cat new.txt',
+    'mv notes.txt other.txt; ls; cat other.txt',
+    'mv notes.txt docs; ls docs; ls',
+    'mv notes.txt docs/; ls docs',
+    'mv notes.txt docs/new.txt; ls docs',
+    'mv docs/a.txt .; ls; ls docs',
+    'mv notes.txt other.txt docs; ls docs',
+    'mv docs new; ls; ls new',
+    'mv docs/ new/; ls',
+    'mv docs empty; ls empty',
+    'mv empty docs/box; ls docs/box',
+    'mv docs/drafts box',
+    'mv docs/drafts empty; ls empty',
+    'mv nope x',
+    'mv notes.txt notes.txt',
+    'mv notes.txt .',
+    'mv docs docs',
+    'mv docs docs/drafts',
+    'mv docs docs/new',
+    'mv docs notes.txt',
+    'mv notes.txt/ x',
+    'mv notes.txt x/',
+    'mv notes.txt nowhere/x',
+    'mv notes.txt nowhere/deeper/',
+    'mv notes.txt docs/a.txt x',
+    'mv docs/a.txt box/a.txt empty; ls empty',
+    'mv notes.txt stuck',
+    'mv stuck/glued.txt .',
+    'mv -v notes.txt docs',
+    'mv *.txt empty; ls; ls empty',
+    'cd docs; mv ../notes.txt .; ls',
+    'cd docs/drafts; mv poem.txt ../..; ls; ls ../..',
+    'rm',
+    'rm -f',
+    'rm notes.txt; ls',
+    'rm notes.txt other.txt; ls',
+    'rm receipt*; ls',
+    'rm receipt-?.txt; ls',
+    'rm nope',
+    'rm -f nope notes.txt; ls',
+    'rm docs',
+    'rm empty',
+    'rm -d empty; ls',
+    'rm -d docs',
+    'rm -r empty; ls',
+    'rm -r docs; ls',
+    'rm docs notes.txt nope; ls',
+    'rm notes.txt/',
+    'rm notes.txt/x',
+    'rm nowhere/x',
+    "rm ''",
+    'rm -v notes.txt',
+    'rm -rv box/drafts',
+    'rm stuck/glued.txt',
+    'rm -r stuck; ls stuck',
+    "rm 'my file.txt' 'my file.txt'",
+    'rm -z x',
+    'rmdir',
+    'rmdir empty; ls',
+    'rmdir empty/; ls',
+    'rmdir docs',
+    'rmdir empty docs; ls',
+    'rmdir notes.txt',
+    'rmdir nope',
+    'rmdir docs/box; ls docs',
+    'rmdir .',
+    'rmdir -p docs/box',
+    'rmdir -v empty',
+    'mkdir room; rmdir room; ls',
+    'mkdir party; cd party; touch guest-list.txt; ls; cd ..; mv party disco; ls; ls disco',
+    'cp notes.txt spare.txt; rm notes.txt; cat spare.txt; mv spare.txt notes.txt; cat notes.txt',
+  ])('%s', (script) => {
+    const home = makeHome(mess);
+    try {
+      const said = real(home, script);
+      const left = leftIn(home);
+      expect(pretend(mess, script)).toEqual({ said, left });
+    } finally {
+      if (readable(join(home, 'home', 'stuck'))) chmodSync(join(home, 'home', 'stuck'), 0o755);
+      dropHome(home);
+    }
   });
 });

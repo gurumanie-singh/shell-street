@@ -41,14 +41,22 @@ describe('a saved game', () => {
   let kept: string | null = null;
   const good = () => {
     vi.stubGlobal('localStorage', { getItem: () => kept, setItem: (_: string, v: string) => (kept = v), removeItem: () => (kept = null) });
-    save({ born: Date.now(), sessions: [{ user: 'player', cwd: '/home/player/docs', old: '/home/player', login: true }], history: ['ls'], progress: fresh() });
+    save({ born: Date.now(), sessions: [{ user: 'player', cwd: '/home/player/docs', old: '/home/player', login: true }], history: ['ls'], street: [{ gone: '/home/player/notes.txt' }], progress: fresh() });
     return JSON.parse(kept!);
   };
   afterEach(() => vi.unstubAllGlobals());
 
   it('comes back the way it was left', () => {
     good();
-    expect(load()).toMatchObject({ history: ['ls'], sessions: [{ user: 'player', cwd: '/home/player/docs' }], progress: { step: 0, finished: false } });
+    expect(load()).toMatchObject({ history: ['ls'], sessions: [{ user: 'player', cwd: '/home/player/docs' }], street: [{ gone: '/home/player/notes.txt' }], progress: { step: 0 } });
+  });
+
+  it('from before the street could change still works', () => {
+    const save = good();
+    delete save.street;
+    save.progress.finished = true;
+    kept = JSON.stringify(save);
+    expect(load()).toMatchObject({ street: [], progress: { step: 0 } });
   });
 
   it.each<[string, (s: any) => void]>([
@@ -59,6 +67,11 @@ describe('a saved game', () => {
     ['hints that are not counts', (s) => (s.progress.hints = { a: 'b' })],
     ['rooms that are not a list', (s) => (s.progress.lit = 'all')],
     ['an impossible date', (s) => (s.born = 1e300)],
+    ['a street that is not a list', (s) => (s.street = { length: 1 })],
+    ['a change that climbs out of its folder', (s) => (s.street = [{ gone: '/home/player/../../etc' }])],
+    ['a file without a place', (s) => (s.street = [{ at: 'notes.txt', owner: 'player', mode: 0o644, mtime: 0, text: '' }])],
+    ['a file that belongs to nobody', (s) => (s.street = [{ at: '/tmp/a', owner: 'constructor', mode: 0o644, mtime: 0, text: '' }])],
+    ['a file with something else in it', (s) => (s.street = [{ at: '/tmp/a', owner: 'player', mode: 0o644, mtime: 0, text: { a: 1 } }])],
   ])('is thrown away if it has %s', (_, spoil) => {
     const save = good();
     spoil(save);

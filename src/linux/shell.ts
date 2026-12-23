@@ -1,8 +1,10 @@
 // The command engine. It takes a typed line and answers with exactly what a real
 // terminal would print, plus a note of what happened so the scenes can act it out.
 
+import { cp, mkdir, mv, rm, rmdir, touch, type Bench } from './change';
 import { ERROR_TEXT, FileSystem, FsError, pathOf, type Dir, type ErrorCode, type Node } from './fs';
 import { columns, entriesOf, longListing, plain, type Entry, type Line } from './listing';
+import { asNeeded, escaped, quoted } from './quote';
 import { split } from './words';
 
 export interface Session {
@@ -17,6 +19,28 @@ export interface Listed {
   entries: Entry[];
 }
 
+/** Why something didn't work: a real error code, or one of the things cp, mv and rm refuse by themselves. */
+export type Trouble = ErrorCode | 'same' | 'omit' | 'inside' | 'clash' | 'twice' | 'refuse';
+
+/** A file that was already there when it was touched. */
+export interface Woken {
+  path: string;
+  before: Date;
+}
+/** Something that was copied or moved. `over` means it took the place of something else. */
+export interface Copied {
+  from: string;
+  to: string;
+  node: Node;
+  over: boolean;
+}
+/** Something that was removed, and the files that were in it. */
+export interface Gone {
+  path: string;
+  node: Node;
+  inside: Node[];
+}
+
 /** What a command did, in terms the scenes and the story understand. */
 export type Act =
   | { kind: 'quiet' }
@@ -27,8 +51,14 @@ export type Act =
   | { kind: 'ask'; user: string }
   | { kind: 'su'; from: string; to: string; ok: boolean; at: string }
   | { kind: 'exit'; from: string; to: string }
+  | { kind: 'mkdir'; made: string[] }
+  | { kind: 'touch'; made: string[]; woken: Woken[] }
+  | { kind: 'cp'; copies: Copied[] }
+  | { kind: 'mv'; moves: Copied[] }
+  | { kind: 'rm'; gone: Gone[] }
+  | { kind: 'rmdir'; gone: Gone[] }
   | { kind: 'clear' }
-  | { kind: 'fail'; command: string; why: ErrorCode; name: string; path: string | null }
+  | { kind: 'fail'; command: string; why: Trouble; name: string; path: string | null }
   | { kind: 'unknown'; command: string }
   | { kind: 'later'; command: string }
   | { kind: 'game'; command: string; args: string[] };
@@ -41,6 +71,9 @@ export interface Outcome {
   act: Act;
 }
 
+/** What a command answers with, before it's known how it was typed. */
+export type Result = Omit<Outcome, 'command' | 'args'>;
+
 export interface Account {
   password: string | null;
   home: string;
@@ -49,23 +82,37 @@ export interface Account {
 /** Commands that belong to the game, not to Linux. */
 export const GAME = ['hint', 'map', 'help', 'restart'];
 /** Real Linux commands this street can act out or answer. */
-export const REAL = ['pwd', 'ls', 'cd', 'cat', 'su', 'exit', 'logout', 'whoami', 'echo', 'clear', 'history'];
+export const REAL = (
+  'pwd ls cd cat su exit logout whoami echo clear history mkdir touch cp mv rm rmdir'
+).split(' ');
 /** Real Linux commands nobody on the street does yet. */
 export const LATER = (
-  'mkdir touch cp mv rm rmdir man less more head tail grep find tree nano vim vi emacs sudo chmod chown ssh wc ' +
+  'man less more head tail grep find tree nano vim vi emacs sudo chmod chown ssh wc ' +
   'sort uniq date uname ps kill top htop df du ping curl wget apt tar zip unzip ln file which type alias export ' +
   'env id groups hostname sleep seq diff sed awk git python python3 node make bash sh passwd stat tee xargs'
 ).split(' ');
 
-const usage: Record<string, string> = {
-  cd: 'cd: usage: cd [-L|[-P [-e]] [-@]] [dir]',
-};
+const CD_USAGE = 'cd: usage: cd [-L|[-P [-e]] [-@]] [dir]';
+
+/** For each command that changes things: the options that work here, and the ones only a real Linux has. */
+const CHANGES = new Map<string, { run: (at: Bench, names: string[]) => Result; known: string; real: string }>([
+  ['mkdir', { run: mkdir, known: 'pv', real: 'mZ' }],
+  ['touch', { run: touch, known: 'c', real: 'adfhmrt' }],
+  ['cp', { run: cp, known: 'rRafpv', real: 'bdHiLlnPsStTuxZ' }],
+  ['mv', { run: mv, known: 'fv', real: 'binStTuZ' }],
+  ['rm', { run: rm, known: 'rRfdv', real: 'iI' }],
+  ['rmdir', { run: rmdir, known: 'pv', real: '' }],
+]);
 
 export class Shell {
   sessions: Session[];
   width = 80;
   status = 0;
   history: string[] = [];
+  /** Commands the player hasn't been shown yet. */
+  locked: ReadonlySet<string> = new Set();
+  /** True when the last command took away the folder you were standing in. */
+  fell = false;
   private asking: { user: string; login: boolean } | null = null;
 
   constructor(
@@ -118,6 +165,7 @@ export class Shell {
   }
 
   run(line: string): Outcome {
+    this.fell = false;
     const text = line.trim();
     if (text) this.history.push(line);
     const parsed = this.parse(text);
@@ -140,7 +188,9 @@ export class Shell {
     return o;
   }
 
-  private dispatch(command: string, args: string[]): Omit<Outcome, 'command' | 'args'> {
+  private dispatch(command: string, args: string[]): Result {
+    if (this.locked.has(command)) return { lines: [], status: 127, act: { kind: 'later', command } };
+    if (CHANGES.has(command)) return this.change(command, args);
     switch (command) {
       case 'pwd':
         return { lines: [plain(this.now.cwd)], status: 0, act: { kind: 'pwd', at: this.now.cwd } };
@@ -179,7 +229,7 @@ export class Shell {
   }
 
   /** Typing a path on its own asks bash to run it as a program. */
-  private runPath(command: string): Omit<Outcome, 'command' | 'args'> {
+  private runPath(command: string): Result {
     let why = 'Permission denied';
     let status = 126;
     try {
@@ -229,7 +279,26 @@ export class Shell {
     return { flags, names, stop: null };
   }
 
-  private ls(args: string[]): Omit<Outcome, 'command' | 'args'> {
+  /** Runs a command that changes things, and makes sure everybody still has a floor under their feet. */
+  private change(command: string, args: string[]): Result {
+    const { run, known, real } = CHANGES.get(command)!;
+    const { flags, names, stop } = this.flags(command, args, known, real);
+    if (stop) return stop;
+    const floors = this.sessions.map((s) => this.fs.at(s.cwd));
+    const out = run({ fs: this.fs, cwd: this.cwd, user: this.user, now: new Date(), flags }, names);
+    this.sessions.forEach((s, i) => {
+      const floor = floors[i];
+      // A folder that moves takes the people in it along.
+      if (floor && this.fs.holds(floor)) s.cwd = pathOf(floor);
+      else {
+        while (this.fs.at(s.cwd)?.kind !== 'dir') s.cwd = s.cwd.slice(0, s.cwd.lastIndexOf('/')) || '/';
+        if (s === this.now) this.fell = true;
+      }
+    });
+    return out;
+  }
+
+  private ls(args: string[]): Result {
     const { flags, names, stop } = this.flags('ls', args, 'aAl1hrt', 'bBcCdDfFgGHiIkLmnNopqQRsSTuUvwxXZ');
     if (stop) return stop;
     const hidden = flags.has('a') ? 'all' : flags.has('A') ? 'almost' : 'none';
@@ -238,10 +307,10 @@ export class Shell {
       if (flags.has('r')) entries.reverse();
       return entries;
     };
-    const show = (entries: Entry[], total: boolean): Line[] => {
+    const show = (entries: Entry[], total: boolean, level: true | string[] = true): Line[] => {
       if (flags.has('l')) return longListing(entries, { human: flags.has('h'), total, now: new Date() });
-      if (flags.has('1')) return entries.map((e) => columns([e], this.width)[0]);
-      return columns(entries, this.width);
+      if (flags.has('1')) return entries.map((e) => columns([e], this.width, false)[0]);
+      return columns(entries, this.width, level);
     };
 
     const errors: Line[] = [];
@@ -257,7 +326,7 @@ export class Shell {
         else folders.push({ name, dir: node });
       } catch (e) {
         const { code } = e as FsError;
-        errors.push(plain(`ls: cannot access '${name}': ${ERROR_TEXT[code]}`));
+        errors.push(plain(`ls: cannot access ${quoted(name)}: ${ERROR_TEXT[code]}`));
         status = 2;
         failed ??= { kind: 'fail', command: 'ls', why: code, name, path: null };
       }
@@ -266,17 +335,17 @@ export class Shell {
 
     const lines: Line[] = [...errors];
     const seen: Listed[] = [];
-    if (files.length) lines.push(...show(arrange(files), false));
+    if (files.length) lines.push(...show(arrange(files), false, names));
     folders.forEach(({ name, dir }, i) => {
       if (!this.fs.can(this.user, dir, 'read')) {
-        lines.push(plain(`ls: cannot open directory '${name}': ${ERROR_TEXT.EACCES}`));
+        lines.push(plain(`ls: cannot open directory ${quoted(name)}: ${ERROR_TEXT.EACCES}`));
         status = 2;
         failed ??= { kind: 'fail', command: 'ls', why: 'EACCES', name, path: pathOf(dir) };
         return;
       }
       if (names.length > 1) {
         if (files.length || i > 0) lines.push(plain(''));
-        lines.push(plain(`${name}:`));
+        lines.push(plain(`${asNeeded(name)}:`));
       }
       const entries = arrange(entriesOf(dir, hidden));
       lines.push(...show(entries, true));
@@ -288,11 +357,11 @@ export class Shell {
     return { lines, status, act };
   }
 
-  private cd(args: string[]): Omit<Outcome, 'command' | 'args'> {
+  private cd(args: string[]): Result {
     const from = this.now.cwd;
     const names = args.filter((a, i) => !(a === '--' && i === 0) && !(['-L', '-P'].includes(a) && i === 0));
     const flag = names.find((n) => n.length > 1 && n.startsWith('-'));
-    if (flag) return { lines: [plain(`bash: cd: ${flag.slice(0, 2)}: invalid option`), plain(usage.cd)], status: 2, act: { kind: 'quiet' } };
+    if (flag) return { lines: [plain(`bash: cd: ${flag.slice(0, 2)}: invalid option`), plain(CD_USAGE)], status: 2, act: { kind: 'quiet' } };
     if (names.length > 1) return { lines: [plain('bash: cd: too many arguments')], status: 1, act: { kind: 'game', command: 'cd-many', args: names } };
     let name = names[0] ?? this.home;
     const lines: Line[] = [];
@@ -321,7 +390,7 @@ export class Shell {
     return { lines, status: 0, act: { kind: 'cd', from, to } };
   }
 
-  private cat(args: string[]): Omit<Outcome, 'command' | 'args'> {
+  private cat(args: string[]): Result {
     const { flags, names, stop } = this.flags('cat', args, 'n', 'AbeEsTtuv');
     if (stop) return stop;
     if (names.length === 0) return { lines: [], status: 130, act: { kind: 'game', command: 'cat-alone', args: [] } };
@@ -342,7 +411,7 @@ export class Shell {
       }
       if (why || node?.kind !== 'file') {
         why ??= 'ENOENT';
-        lines.push(plain(`cat: ${name}: ${ERROR_TEXT[why]}`));
+        lines.push(plain(`cat: ${asNeeded(name)}: ${ERROR_TEXT[why]}`));
         status = 1;
         failed ??= { kind: 'fail', command: 'cat', why, name, path: node && pathOf(node) };
         continue;
@@ -356,7 +425,7 @@ export class Shell {
     return { lines, status, act: read.length ? { kind: 'cat', files: read } : (failed ?? { kind: 'quiet' }) };
   }
 
-  private su(args: string[]): Omit<Outcome, 'command' | 'args'> {
+  private su(args: string[]): Result {
     let login = false;
     const names: string[] = [];
     for (const a of args) {
@@ -402,7 +471,7 @@ export class Shell {
     this.status = 130;
   }
 
-  private exit(command: string): Omit<Outcome, 'command' | 'args'> {
+  private exit(command: string): Result {
     if (this.sessions.length === 1) return { lines: [], status: 0, act: { kind: 'game', command: 'exit', args: [] } };
     if (command === 'logout' && !this.now.login) {
       return { lines: [plain("bash: logout: not login shell: use `exit'")], status: 1, act: { kind: 'quiet' } };
@@ -417,10 +486,10 @@ export class Shell {
 
   /** What Tab would finish the last word with. */
   complete(line: string): { from: number; matches: string[] } {
-    const from = Math.max(line.lastIndexOf(' '), line.lastIndexOf('\t')) + 1;
-    const word = line.slice(from);
+    const { from, word, quote } = lastWord(line);
     if (from === 0 || line.slice(0, from).trim() === '') {
-      return { from, matches: [...REAL, ...GAME].filter((c) => c !== 'logout' && c.startsWith(word)).sort() };
+      const words = [...REAL, ...GAME].filter((c) => c !== 'logout' && !this.locked.has(c));
+      return { from, matches: words.filter((c) => c.startsWith(word)).sort() };
     }
     const command = line.trim().split(/\s+/)[0];
     if (command === 'su') return { from, matches: Object.keys(this.accounts).filter((u) => u.startsWith(word)).sort() };
@@ -432,9 +501,31 @@ export class Shell {
     if (dir?.kind !== 'dir' || !this.fs.can(this.user, dir, 'read')) return { from, matches: [] };
     const matches = [...dir.children.values()]
       .filter((n) => n.name.startsWith(start) && (start.startsWith('.') || !n.name.startsWith('.')))
-      .filter((n) => command !== 'cd' || n.kind === 'dir')
+      .filter((n) => !['cd', 'rmdir', 'mkdir'].includes(command) || n.kind === 'dir')
       .map((n) => folder + n.name + (n.kind === 'dir' ? '/' : ''))
-      .sort();
+      .sort()
+      // A space in a name gets a backslash, unless there's a quote mark open.
+      .map((n) => (quote ? quote + n : n.startsWith('~') ? '~' + escaped(n.slice(1)) : escaped(n)));
     return { from, matches };
   }
+}
+
+/** The word being typed at the end of a line, without its quotes and backslashes. */
+function lastWord(line: string): { from: number; word: string; quote: string } {
+  let from = 0;
+  let word = '';
+  let quote = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === quote) quote = '';
+      else word += c;
+    } else if (c === "'" || c === '"') quote = c;
+    else if (c === '\\' && i + 1 < line.length) word += line[++i];
+    else if (c === ' ' || c === '\t') {
+      from = i + 1;
+      word = '';
+    } else word += c;
+  }
+  return { from, word, quote };
 }

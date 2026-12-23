@@ -3,7 +3,7 @@
 
 import type { Ctx } from './box';
 import { say } from './box';
-import { hero } from './sprites';
+import { hatOf, hero } from './sprites';
 import { CELL_W, INK, PX, Timeline, fill, hump, mix, seg, sheet, smooth, type Beat, type Scene, type Stage } from './stage';
 import { HOUSES, LIGHTHOUSE, Town, type Camera } from './town';
 
@@ -35,7 +35,7 @@ export function knockScene(ctx: Ctx, user: string): Scene {
   const door = house.x + house.door;
   const from = Math.max(door - 118, cam.cx - width / 2 / s + 12);
   const spot = door - 17;
-  const builder = user === 'alex';
+  const next = hatOf(user);
 
   const T = new Timeline();
   const enter = { from: 0.15, to: 0.6, land: { x: at(from, 0)[0], y: at(from, 0)[1] } };
@@ -72,12 +72,12 @@ export function knockScene(ctx: Ctx, user: string): Scene {
       if (right) {
         glow = T.next(0.35, 0.1);
         open = T.next(0.4, 0.05);
-        if (builder) hat = T.next(0.4, 0.1);
-        T.wait(builder ? 0.35 : 0.1);
+        if (next) hat = T.next(0.4, 0.1);
+        T.wait(next ? 0.35 : 0.1);
         goIn = T.next(0.55);
         T.wait(0.25);
         scene.exit = { x: at(door, 0)[0], y: at(door, 0)[1] };
-        scene.hat = builder;
+        scene.hat = next;
         scene.label = `The lantern by ${user}'s door lights up and the door opens.`;
       } else {
         shake = T.next(0.45, 0.05);
@@ -141,8 +141,8 @@ export function knockScene(ctx: Ctx, user: string): Scene {
           px: Math.min(PX, s * 2.1),
           step: walking ? step + 400 : undefined,
           look: sorry && t > sorry.from ? 0 : no || 1,
-          hat: hat ? hat.at(t) > 0 : ctx.hat,
-          hatLift: hat ? (1 - smooth(hat.at(t))) * 16 : 0,
+          hat: hat && hat.at(t) > 0 ? next : ctx.hat,
+          hatLift: hat && hat.at(t) > 0 ? (1 - smooth(hat.at(t))) * 16 : 0,
           squash: hump(seg(t, enter.to, enter.to + 0.15)) * 0.16 + (hat ? hump(seg(t, hat.to, hat.to + 0.15)) * 0.14 : 0),
           blink: now % 2.9 > 2.78,
         });

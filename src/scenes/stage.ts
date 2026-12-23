@@ -1,6 +1,8 @@
 // Drawing on the terminal's own grid. One text cell is 10 × 20 units, and one fat
 // art pixel is 5 units, so letters, lines and sprites all line up with each other.
 
+import type { Hat } from './sprites';
+
 export const CELL_W = 10;
 export const CELL_H = 20;
 export const PX = 5;
@@ -210,7 +212,7 @@ export interface Scene {
   enter?: { from: number; to: number; land: Point };
   /** Where the cursor is standing when the scene ends. */
   exit?: Point;
-  hat?: boolean;
+  hat?: Hat | null;
   /** Times at which the next line of output is printed. Everything left over prints at the end. */
   prints?: number[];
   /** Waits here until `answer` is called. */

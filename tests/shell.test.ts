@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FileSystem } from '../src/linux/fs';
+import { FileSystem, byName } from '../src/linux/fs';
 import { Shell } from '../src/linux/shell';
 import { ACCOUNTS, buildStreet } from '../src/linux/world';
 
@@ -51,6 +51,9 @@ describe('other people', () => {
 describe('small things', () => {
   it('sorts the way ls does on an English system', () => {
     expect(text(shell.run('ls -a'))).toBe('.  ..  docs  downloads  notes.txt  .secret.txt');
+    // Copied from Ubuntu 24.04 with its language set to English: dots and other marks don't count.
+    const real = '10.txt|#1.txt|9.txt|ab|a.txt|box|b.txt|Desktop|docs|downloads|.hidden|myfile2|my file.txt|notes.txt|receipt-1.txt|receipt2|.secret.txt|_under|_z|zebra|Zed'.split('|');
+    expect([...real].sort().sort(byName)).toEqual(real);
   });
 
   it('finishes names with Tab', () => {

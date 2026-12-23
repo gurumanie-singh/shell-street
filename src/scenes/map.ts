@@ -18,10 +18,10 @@ export function mapScene(ctx: Ctx): Scene {
     end: 0.9,
     label: 'A map of the street. Houses you have looked inside are lit, the others are dark outlines.',
     hat: ctx.hat,
-    draw(stage: Stage, t: number): void {
+    draw(stage: Stage, t: number, now: number): void {
       const k = smooth(seg(t, 0, 0.5));
       stage.g.globalAlpha = 1;
-      town.draw(stage, cam, { t, others: 1, stars: k });
+      town.draw(stage, cam, { t: now, others: 1, stars: k });
       town.tree(stage, cam, { names: k, home: smooth(seg(t, 0.15, 0.6)), root: smooth(seg(t, 0.3, 0.8)) });
       const [x, y] = town.toStage(stage, cam, stand.x, stand.y);
       hero(stage.g, x, y - hump(seg(t, 0.5, 0.8)) * 10, { px: Math.max(1.3, cam.s * 1.15), hat: ctx.hat });

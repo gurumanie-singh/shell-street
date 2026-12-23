@@ -1,65 +1,78 @@
 // A place to look at one scene, frame by frame, without playing up to it.
 // It isn't part of the published site. Run `npm run dev` and open for example:
 //
-//   /lab/?scene=ls&path=~/docs&lit=~
-//   /lab/?scene=cd&from=~/docs&to=~/downloads&lit=~,~/docs&t=0.5,1,2
-//   /lab/?scene=su&ok=1&lit=~&cols=43
+//   /lab/?run=ls docs&lit=~
+//   /lab/?run=mkdir party&user=alex&lit=~&t=0.5,1,2
+//   /lab/?run=cp star-map.txt spare-map.txt;mv untitled.txt album&user=nova
+//   /lab/?scene=su&who=alex&ok=1&lit=~&cols=43
 //
+// run     commands to type, with ; in between. The last one is shown
+// scene   or one of the scenes that don't belong to a command: see the list below
 // lit     folders with the light on          known  folders whose door has been seen
 // t       moments to show, in seconds        cols   how many letters wide the terminal is
 // first=0 skip the long first-time version   k      zoom
 
 import '../src/style.css';
-import type { ErrorCode } from '../src/linux/fs';
-import { entriesOf } from '../src/linux/listing';
-import { buildStreet } from '../src/linux/world';
+import { Shell } from '../src/linux/shell';
+import { ACCOUNTS, buildStreet } from '../src/linux/world';
+import { scenesFor } from '../src/scenes/acting';
 import type { Ctx } from '../src/scenes/box';
+import { castScene } from './cast';
 import { finaleScene } from '../src/scenes/finale';
 import { knockScene } from '../src/scenes/knock';
-import { lookScene } from '../src/scenes/look';
+import { lampScene } from '../src/scenes/lamp';
 import { mapScene } from '../src/scenes/map';
-import { oopsScene } from '../src/scenes/oops';
-import { readScene } from '../src/scenes/read';
+import { partyScene } from '../src/scenes/party';
+import { hatOf } from '../src/scenes/sprites';
 import { FONT, FONT_WEIGHT, Stage, type Scene } from '../src/scenes/stage';
 import { titleScene } from '../src/scenes/title';
-import { walkScene } from '../src/scenes/walk';
-import { whereScene } from '../src/scenes/where';
 
 const q = new URLSearchParams(location.search);
 const user = q.get('user') ?? 'player';
-const full = (p: string) => p.replace('~', '/home/player');
-const path = (key: string, fallback = '~') => full(q.get(key) ?? fallback);
+const home = user === 'root' ? '/root' : `/home/${user}`;
+const full = (p: string) => p.replace('~', home);
 const set = (key: string, fallback = '') => new Set((q.get(key) ?? fallback).split(',').filter(Boolean).map(full));
 
 const fs = buildStreet(new Date(Date.now() - 864e5));
 const lit = set('lit');
-const ctx: Ctx = {
+const shell = new Shell(fs, ACCOUNTS, [{ user, cwd: full(q.get('cwd') ?? '~'), old: null, login: true }]);
+const ctx = (): Ctx => ({
   fs,
   lit,
   known: new Set([...set('known', '~'), ...lit]),
+  lamp: q.has('lamp'),
   cols: Number(q.get('cols') ?? 80),
-  cwd: path('cwd'),
+  cwd: shell.now.cwd,
   user,
-  hat: user === 'alex',
+  hat: hatOf(user),
   first: q.get('first') !== '0',
-};
+});
 
 const scenes = new Map<string, () => Scene>([
-  ['pwd', () => whereScene(ctx)],
-  ['ls', () => lookScene(ctx, path('path'), entriesOf(fs.dir(path('path')), q.has('a') ? 'all' : 'none'))],
-  ['cd', () => walkScene(ctx, path('from'), path('to', '~/docs'))],
-  ['cat', () => readScene(ctx, path('path', '~/notes.txt').split('+').map(full))],
-  ['su', () => knockScene(ctx, q.get('who') ?? 'alex')],
-  ['oops', () => oopsScene(ctx, q.get('command') ?? 'cd', (q.get('why') ?? 'ENOENT') as ErrorCode, q.get('name') ?? 'dosc')],
-  ['map', () => mapScene(ctx)],
-  ['title', () => titleScene(ctx, Number(q.get('rows') ?? 17), q.has('back'))],
-  ['finale', () => finaleScene(ctx)],
+  ['su', () => knockScene(ctx(), q.get('who') ?? 'alex')],
+  ['map', () => mapScene(ctx())],
+  ['title', () => titleScene(ctx(), Number(q.get('rows') ?? 17), q.has('back'))],
+  ['finale', () => finaleScene(ctx(), q.get('house') ?? 'player')],
+  ['lamp', () => lampScene(ctx())],
+  ['party', () => partyScene(ctx())],
+  ['cast', () => castScene(ctx())],
 ]);
 
+function pick(): Scene {
+  const typed = q.get('run');
+  if (typed) {
+    const outs = typed.split(';').map((line) => shell.run(line));
+    const playing = scenesFor(outs[outs.length - 1].act, ctx);
+    if (!playing.length) throw new Error(`No scene for that: ${JSON.stringify(outs[outs.length - 1].lines)}`);
+    return playing[Number(q.get('n') ?? 0)].scene;
+  }
+  const make = scenes.get(q.get('scene') ?? 'title');
+  if (typeof make !== 'function') throw new Error(`There's no scene with that name. Try one of these: ${[...scenes.keys()].join(', ')}`);
+  return make();
+}
+
 await document.fonts.load(`${FONT_WEIGHT} 20px ${FONT}`);
-const make = scenes.get(q.get('scene') ?? 'title');
-if (typeof make !== 'function') throw new Error(`There's no scene with that name. Try one of these: ${[...scenes.keys()].join(', ')}`);
-const scene = make();
+const scene = pick();
 if (q.has('ok')) scene.answer?.(q.get('ok') === '1');
 
 const zoom = Number(q.get('k') ?? 1);

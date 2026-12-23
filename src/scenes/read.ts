@@ -102,7 +102,7 @@ export function readScene(ctx: Ctx, files: string[]): Scene {
         const at = hop(from, to, smooth(jump), 50);
         if (open <= 0.4) stage.image(now1.art, at.x - (now1.art.width * PX) / 2, at.y - now1.art.height * PX);
         else {
-          const page = openPage(now1.name);
+          const page = openPage(now1.name, !now1.spoken.length);
           const grow = smooth(seg(open, 0.4, 1));
           const w = page.width * PX * mix(0.4, 1, grow);
           const h = page.height * PX * mix(0.6, 1, grow);
