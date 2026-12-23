@@ -1,7 +1,7 @@
 // A small, honest model of a Linux filesystem: folders, files, owners and permissions.
 // Nothing here knows about the game. It only answers the questions a real shell would ask.
 
-export type ErrorCode = 'ENOENT' | 'ENOTDIR' | 'EACCES' | 'EISDIR' | 'EEXIST' | 'ENOTEMPTY' | 'EPERM' | 'EBUSY' | 'EINVAL' | 'ENOSPC';
+export type ErrorCode = 'ENOENT' | 'ENOTDIR' | 'EACCES' | 'EISDIR' | 'EEXIST' | 'ENOTEMPTY' | 'EPERM' | 'EBUSY' | 'EINVAL' | 'ENOSPC' | 'ENAMETOOLONG';
 
 export const ERROR_TEXT: Record<ErrorCode, string> = {
   ENOENT: 'No such file or directory',
@@ -14,6 +14,7 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   EBUSY: 'Device or resource busy',
   EINVAL: 'Invalid argument',
   ENOSPC: 'No space left on device',
+  ENAMETOOLONG: 'File name too long',
 };
 
 export class FsError extends Error {
@@ -61,6 +62,10 @@ export interface Sprout {
 
 /** How many files and folders the disk has space for. */
 const DISK = 600;
+/** The longest a name can be, and a whole path. Linux counts in bytes, so an emoji takes four. */
+const LONGEST = { name: 255, path: 4095 };
+const bytes = new TextEncoder();
+export const tooLong = (text: string, what: 'name' | 'path'): boolean => bytes.encode(text).length > LONGEST[what];
 
 export class FileSystem {
   readonly root: Dir;
@@ -112,6 +117,7 @@ export class FileSystem {
    */
   resolve(path: string, from: Dir, user: string, logical = false): Node {
     if (path === '') throw new FsError('ENOENT');
+    if (tooLong(path, 'path')) throw new FsError('ENAMETOOLONG');
     let here: Node = path.startsWith('/') ? this.root : from;
     for (const part of path.split('/')) {
       if (part === '') continue;
@@ -123,6 +129,7 @@ export class FileSystem {
         here = here.parent;
         continue;
       }
+      if (tooLong(part, 'name')) throw new FsError('ENAMETOOLONG');
       const next: Node | undefined = here.children.get(part);
       if (!next) throw new FsError('ENOENT');
       here = next;

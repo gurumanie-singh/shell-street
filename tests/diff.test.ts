@@ -44,6 +44,7 @@ describe('the street between two visits', () => {
     ['things that are gone', 'remy', ['rm crumbs.txt', 'rm receipt*', 'rmdir shoebox', 'rm -r hangar']],
     ['a file that became a folder, and the other way around', 'remy', ['rm crumbs.txt', 'mkdir crumbs.txt', 'touch crumbs.txt/x', 'rmdir shoebox', 'touch shoebox']],
     ['a folder with an old name and new things in it', 'nova', ['mv album x', 'mkdir album', 'touch album/new.txt', 'mv x/moon.txt album']],
+    ['long names and deep folders', 'alex', [`mkdir ${'x'.repeat(255)}`, `mkdir -p ${Array(80).fill('deep').join('/')}`, `touch '${'\u{1f98a}'.repeat(63)}'`, `touch ${'x'.repeat(256)}`]],
     ['root sweeping everything clean', 'root', ['rm -r /home/* /bin /etc /tmp /root', 'touch /tmp/it-was-me']],
   ])('remembers %s', (_, user, lines) => {
     const fs = play(user, lines);

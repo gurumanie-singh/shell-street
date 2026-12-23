@@ -75,7 +75,7 @@ export function apply(fs: FileSystem, list: Change[]): void {
   for (const [node, time] of times) node.mtime = new Date(time);
 }
 
-const PATH = /^(\/(?!\.{1,2}(\/|$))[^/\0]{1,255}){1,40}$/;
+const PATH = /^(\/(?!\.{1,2}(\/|$))[^/\0]{1,255}){1,600}$/;
 
 /** Saved games can be edited by hand, so nothing in them is taken on trust. */
 export function isChange(v: unknown, users: string[]): v is Change {

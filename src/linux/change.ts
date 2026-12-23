@@ -1,7 +1,7 @@
 // The commands that change things: mkdir, touch, cp, mv, rm and rmdir. They follow GNU coreutils
 // down to the order things are checked in, because that decides which complaint you get.
 
-import { ERROR_TEXT, FsError, clone, newDir, newFile, pathOf, within, type Dir, type FileSystem, type Node } from './fs';
+import { ERROR_TEXT, FsError, clone, newDir, newFile, pathOf, tooLong, within, type Dir, type FileSystem, type Node } from './fs';
 import { plain, type Line } from './listing';
 import { curly, quoted } from './quote';
 import type { Act, Copied, Gone, Result, Trouble, Woken } from './shell';
@@ -70,6 +70,7 @@ function aim(at: Bench, path: string): Aim {
   const dir = cut < 0 ? at.cwd : at.fs.resolve(bare.slice(0, cut) || '/', at.cwd, at.user);
   if (dir.kind !== 'dir') throw new FsError('ENOTDIR');
   if (!at.fs.can(at.user, dir, 'enter')) throw new FsError('EACCES');
+  if (tooLong(name, 'name') || tooLong(path, 'path')) throw new FsError('ENAMETOOLONG');
   return { dir, name, node: dir.children.get(name) ?? null, slash };
 }
 
@@ -91,6 +92,7 @@ export function mkdir(at: Bench, names: string[]): Result {
   const out = new Report('mkdir');
   const made: string[] = [];
   const make = (dir: Dir, name: string, typed: string): Dir => {
+    if (tooLong(name, 'name')) throw new FsError('ENAMETOOLONG');
     mayChange(at, dir);
     const node = newDir(at.user, at.now);
     at.fs.add(dir, name, node, at.now);
@@ -163,6 +165,9 @@ export function touch(at: Bench, names: string[]): Result {
 
 /* ---------- copying and moving ---------- */
 
+/** With a name this long, cp and mv already give up when they look if it exists. */
+const unlooked = (e: unknown): boolean => e instanceof FsError && e.code === 'ENAMETOOLONG';
+
 /** What cp and mv have in common: some things to take, and one place to put them. */
 function carry(command: 'cp' | 'mv', at: Bench, names: string[], one: (out: Report, node: Node, from: string, to: string) => void): Report | Result {
   if (!names.length) return alone(command, 'missing file operand');
@@ -206,7 +211,7 @@ export function cp(at: Bench, names: string[]): Result {
       a = aim(at, to);
       if (a.slash && !a.node && node.kind === 'file') throw new FsError('ENOTDIR');
     } catch (e) {
-      return out.complain(`cannot create ${making} ${quoted(to)}`, e, to);
+      return out.complain(`${unlooked(e) ? 'cannot stat' : `cannot create ${making}`} ${quoted(to)}`, e, to);
     }
     if (a.node === node) return out.complain(`${quoted(from)} and ${quoted(to)} are the same file`, 'same', from, node);
     if (a.node && fresh.has(a.node)) return out.complain(`will not overwrite just-created ${quoted(to)} with ${quoted(from)}`, 'twice', from, node);
@@ -256,7 +261,7 @@ export function mv(at: Bench, names: string[]): Result {
       a = aim(at, to);
       if (a.slash && node.kind === 'file' && a.node?.kind !== 'dir') throw new FsError('ENOTDIR');
     } catch (e) {
-      return report.complain(cannot, e, to);
+      return report.complain(unlooked(e) ? `cannot stat ${quoted(to)}` : cannot, e, to);
     }
     if (a.node === node) return report.complain(`${quoted(from)} and ${quoted(to)} are the same file`, 'same', from, node);
     if (a.node && fresh.has(a.node)) return report.complain(`will not overwrite just-created ${quoted(to)} with ${quoted(from)}`, 'twice', from, node);

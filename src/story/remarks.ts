@@ -176,6 +176,7 @@ export function remark(out: Outcome, shell: Shell, locked: ReadonlyMap<string, s
       const no = ['mkdir', 'touch', 'cp', 'mv', 'rm', 'rmdir'].includes(act.command) ? refused(act, out.args, shell) : null;
       if (no) return no;
       if (act.why === 'ENOENT') return missing(act.command, act.name, shell);
+      if (act.why === 'ENAMETOOLONG') return 'Even Linux has its limits. A name can be 255 letters long, and that should be enough for anybody.';
       if (act.why === 'ENOTDIR') return "You can't walk into a file. Only folders have a door, and those are the blue ones.";
       if (act.why === 'EISDIR') return `\`${act.name}\` is a folder, so there's nothing to read out. You could go in and look around instead.`;
       if (act.path === '/etc/shadow') return 'This is where Linux keeps the scrambled passwords, so only root may read it.';

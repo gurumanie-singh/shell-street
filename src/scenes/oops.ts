@@ -35,6 +35,7 @@ function casting(command: string, why: Trouble, name: string, isDoor: boolean): 
   const p = (prop: Prop, words: string): Casting => ({ prop, words, by: 'prop' });
 
   if (why === 'ENOSPC') return { prop: 'nothing', words: 'the disk is full!', by: WORKERS.has(command) ? 'worker' : 'you' };
+  if (why === 'ENAMETOOLONG') return { prop: 'nothing', words: 'what a long name!', by: WORKERS.has(command) ? 'worker' : 'you' };
   switch (command) {
     case 'cat':
       if (why === 'EACCES') return w('locked file', "it's private, sorry");
