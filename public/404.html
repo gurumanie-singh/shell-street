@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>No such page on Shell Street</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      body {
+        margin: 0;
+        padding: 2rem clamp(1rem, 5vw, 4rem);
+        background: #000;
+        color: #fff6e0;
+        font: 500 clamp(1rem, 2.2vw, 1.5rem) / 1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        overflow-wrap: anywhere;
+      }
+      p {
+        margin: 0;
+      }
+      .who {
+        color: #9ccb86;
+      }
+      .where {
+        color: #6ca8ff;
+      }
+      .game {
+        color: #f2c572;
+        margin-top: 1rem;
+      }
+      a {
+        color: #fff6e0;
+      }
+    </style>
+  </head>
+  <body>
+    <p><span class="who">player@shell-street</span>:<span class="where">~</span>$ cd <span class="path">there</span></p>
+    <p>bash: cd: <span class="path">there</span>: No such file or directory</p>
+    <p class="game">There's no page at this address. <a href="/">Go back to the street</a></p>
+    <script>
+      for (const el of document.querySelectorAll('.path')) el.textContent = decodeURI(location.pathname);
+    </script>
+  </body>
+</html>

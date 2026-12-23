@@ -1,0 +1,9 @@
+# Shell Street
+
+Read `DESIGN.md` before changing anything a player sees, and `README.md` for where things are.
+
+- `npm test` compares the pretend commands with the real bash on this machine. Keep it passing, and add lines for every new command or error.
+- `npm run build` type-checks everything. Pushing to `main` publishes the site.
+- Look at scenes in the lab (`npm run dev`, then `/lab/?scene=ls&path=~/docs`) at 80 and 43 columns before calling them done.
+- Game text is short, warm and plain. Real output is copied from real Linux, never made up.
+- No frameworks and no runtime dependencies. Scenes are drawn on canvas from the time alone.

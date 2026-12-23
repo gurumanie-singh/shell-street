@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <title>Shell Street</title>
+    <meta name="description" content="Learn Linux commands by watching what they do. A game that lives inside one giant terminal." />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://shell-street.forfriendsake.com/" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://shell-street.forfriendsake.com/" />
+    <meta property="og:title" content="Shell Street" />
+    <meta property="og:description" content="Type real Linux commands and watch what they do." />
+    <meta property="og:image" content="https://shell-street.forfriendsake.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <h1 class="sr">Shell Street</h1>
+    <main id="screen">
+      <div id="column">
+        <div id="log" role="log" aria-live="polite"></div>
+        <div id="live" class="line" hidden></div>
+      </div>
+    </main>
+    <form id="typing">
+      <label for="keys" class="sr">Terminal. Type a command and press Enter.</label>
+      <input id="keys" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" data-1p-ignore data-lpignore="true" />
+    </form>
+    <noscript>Shell Street is a game that runs in your browser, so it needs JavaScript turned on.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

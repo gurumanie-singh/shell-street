@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Scene lab</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px;
+        background: #26262b;
+        color: #ddd;
+        font: 13px/1.5 system-ui, sans-serif;
+      }
+      #frames {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      canvas {
+        display: block;
+        background: #000;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="about"></p>
+    <div id="frames"></div>
+    <script type="module" src="./lab.ts"></script>
+  </body>
+</html>
