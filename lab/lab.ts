@@ -58,7 +58,7 @@ const scenes = new Map<string, () => Scene>([
 
 await document.fonts.load(`${FONT_WEIGHT} 20px ${FONT}`);
 const make = scenes.get(q.get('scene') ?? 'title');
-if (!make) throw new Error(`There's no scene with that name. Try one of these: ${[...scenes.keys()].join(', ')}`);
+if (typeof make !== 'function') throw new Error(`There's no scene with that name. Try one of these: ${[...scenes.keys()].join(', ')}`);
 const scene = make();
 if (q.has('ok')) scene.answer?.(q.get('ok') === '1');
 
