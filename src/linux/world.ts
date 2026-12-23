@@ -91,6 +91,19 @@ const parcels = new FileSystem(Object.fromEntries([...POST].map(([path, it]) => 
 /** These arrive by themselves, so nobody has to be told that they were missing. */
 export const LETTERS: ReadonlySet<string> = new Set(['/home/alex/letter.txt', '/home/nova/plane.txt', '/home/remy/.keeper.txt']);
 
+const GUESTS = ['Nova', 'Remy', 'The lighthouse keeper'];
+
+/** More names appear on the guest list as more neighbours hear about the party. */
+export function sign(fs: FileSystem, houses: number, now: Date): void {
+  const path = '/home/alex/party/guest-list.txt';
+  bring(fs, path, now);
+  const list = fs.at(path);
+  if (list?.kind !== 'file') return;
+  const everybody = houses > GUESTS.length;
+  list.text = [...GUESTS.slice(0, houses), ...(everybody ? T.CROWD : []), ''].join('\n');
+  list.mtime = now;
+}
+
 /** The things that belong to everybody. Even root can't do without them for long. */
 export const SHARED = [...PROGRAMS.map((n) => `/bin/${n}`), '/etc/hostname', '/etc/passwd', '/etc/shadow'];
 

@@ -28,6 +28,8 @@ export interface Room {
   perch: [number, number];
   /** The stretch of floor nobody else is using. */
   free: [number, number];
+  /** Where that stretch starts when the resident is out at work. */
+  clear: number;
   lamp: [number, number];
 }
 
@@ -528,20 +530,21 @@ const FALLBACK: [string, string][] = [
   ['#5A6135', '#50572F'],
 ];
 
-function lookOf(path: string): Look {
+/** What a folder looks like inside. Every name a player can think of gets a room. */
+export function lookOf(path: string): Look {
   const known = LOOKS.get(path);
   if (known) return known;
   let n = 7;
   for (const c of path) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   const [wall, stripe] = FALLBACK[n % FALLBACK.length];
   const props = [shelf, crates, desk];
-  const draw = props[(n >> 3) % props.length];
+  const draw = props[(n >>> 3) % props.length];
   // Whoever moves in depends on the name, so the same folder always has the same neighbour.
   const newcomers = [residents.mouse, residents.frog, residents.hedgehog];
   return {
     wall,
     stripe,
-    resident: newcomers[(n >> 6) % newcomers.length],
+    resident: newcomers[(n >>> 6) % newcomers.length],
     left: { draw, w: 24, narrow: 14, perch: onTop(draw === shelf ? 16 : draw === crates ? 7 : 9) },
     right: { draw: plant(false), w: 7 },
   };
@@ -599,6 +602,7 @@ export function roomFor(path: string, w: number, h: number, furnish: 'full' | 'n
   }
 
   let free: [number, number] = [2, w - 2];
+  const clear = 3 + leftW;
   let perch: [number, number] = [2, floor + 4 - resident.art.height];
   if (furnish !== 'none') {
     look.left.draw(g, 2, floor, leftW);
@@ -611,7 +615,7 @@ export function roomFor(path: string, w: number, h: number, furnish: 'full' | 'n
     free = [free[0], w - 4 - look.right.w];
   }
 
-  const room: Room = { art: g.canvas, w, h, floor, feet: floor + 4, resident, perch, free, lamp: [lampX, 4] };
+  const room: Room = { art: g.canvas, w, h, floor, feet: floor + 4, resident, perch, free, clear, lamp: [lampX, 4] };
   made.set(key, room);
   return room;
 }

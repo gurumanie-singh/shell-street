@@ -426,7 +426,9 @@ export class Town {
 
   /** Where someone standing in a folder has their feet. */
   footing(path: string): Point {
-    const p = this.plotOf(path) ?? (this.houseOf(path) && path.lastIndexOf('/') > 0 ? this.plotOf(path.slice(0, path.lastIndexOf('/'))) : null);
+    let p = this.plotOf(path);
+    // Too deep down to draw? Then stand in the nearest room above it.
+    for (let up = path; !p && up.lastIndexOf('/') > 0; p = this.plotOf(up)) up = up.slice(0, up.lastIndexOf('/'));
     if (p) return { x: p.w < 90 ? p.x + p.w - 17 : p.x + p.w / 2, y: p.y + p.h - (this.seen.lit.has(path) ? 3 : 0) };
     return { x: path === '/' ? 540 : 150, y: 0 };
   }

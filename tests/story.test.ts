@@ -53,6 +53,11 @@ describe('the whole street', () => {
     expect(shell.fs.at('/root/lamp/lens.txt')).toBeTruthy();
     expect(shell.fs.at('/home/nova/album/comet.txt')).toBeTruthy();
     expect(shell.fs.at('/home/remy/crumbs.txt')).toBeNull();
+    const list = shell.fs.at('/home/alex/party/guest-list.txt');
+    expect(list?.kind === 'file' && list.text).toContain('guest of honour');
+    expect(story.map()).toContain('rooms on the street are lit');
+    expect(says('ls ~player/docs/drafts /home/alex/party /home/alex/workshop /home/nova/album /home/remy/hangar /root/lamp /root/stores')).toContain('very last dark room');
+    expect(story.map()).toMatch(/^All \d+ rooms/);
   });
 
   it('gives every step three hints, and only the last one names the command', () => {

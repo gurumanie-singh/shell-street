@@ -46,6 +46,8 @@ export function whereScene(ctx: Ctx): Scene {
   const ask = ctx.first ? T.next(talk(QUESTION), 0.05) : null;
   if (ask) T.wait(0.45);
 
+  // A long way down shouldn't mean a long wait.
+  const pace = Math.min(1, 4 / parts.length);
   const pieces: Piece[] = [];
   const moves: (Beat | null)[] = [null, null, null];
   let camera: 0 | 1 | 2 = plot ? 0 : 2;
@@ -55,9 +57,9 @@ export function whereScene(ctx: Ctx): Scene {
     moves[c] = T.next(c === 2 ? 1.15 : 0.95);
   };
   const add = (name: string, col: number, slash: boolean, at: Piece['at']) => {
-    const pop = T.next(0.15, 0.05);
-    const fly = T.next(0.45, 0.28);
-    T.end = fly.from + 0.2;
+    const pop = T.next(0.15 * pace, 0.05 * pace);
+    const fly = T.next(0.45, 0.28 * pace);
+    T.end = fly.from + 0.2 * pace;
     pieces.push({ name, col, slash, camera, at, pop, fly });
   };
   for (let n = parts.length; n >= 1; n--) {

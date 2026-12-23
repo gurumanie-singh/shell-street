@@ -2,7 +2,7 @@
 
 import { subfolders } from '../linux/fs';
 import type { Outcome, Shell } from '../linux/shell';
-import { LETTERS, SHARED, bring } from '../linux/world';
+import { ACCOUNTS, LETTERS, SHARED, bring, sign } from '../linux/world';
 import type { Job, Now, Step } from './chapters';
 import type { Progress } from './progress';
 import { discovery, remark, roomsIn } from './remarks';
@@ -51,8 +51,9 @@ export class Story {
     return STEPS[this.progress.step] ?? null;
   }
 
-  darkRooms(): number {
-    return roomsIn(this.shell, PLAYER).filter((r) => !this.progress.lit.has(r)).length;
+  /** How many rooms are still dark in your own house, or in the whole street. */
+  darkRooms(homes = [PLAYER]): number {
+    return homes.flatMap((h) => roomsIn(this.shell, h)).filter((r) => !this.progress.lit.has(r)).length;
   }
 
   /** Gets the street ready for the current step. Returns what had to be brought back. */
@@ -140,6 +141,8 @@ export class Story {
   after(out: Outcome): Said {
     const p = this.progress;
     const wasDark = this.darkRooms();
+    const all = Object.values(ACCOUNTS).map((a) => a.home);
+    const wereDark = this.darkRooms(all);
     this.learn(out);
 
     const said: string[] = [];
@@ -158,6 +161,7 @@ export class Story {
       // The end of a chapter is told at the next front door, so it gets a scene of its own.
       if (chapterAt(reached) > chapter) {
         const ended = CHAPTERS[chapterAt(reached) - 1];
+        if (chapterAt(reached) > 1) sign(this.shell.fs, chapterAt(reached) - 1, new Date());
         return { lines: [...ended.ending(this.darkRooms()), ...(this.step?.brief ?? [])], finale: ended.house };
       }
       said.push(...(STEPS[reached - 1].after ?? []), ...this.returned(back), ...(this.step?.brief ?? []));
@@ -175,7 +179,8 @@ export class Story {
       }
       said.push(...this.returned(this.prepare()));
     }
-    if (wasDark > 0 && this.darkRooms() === 0) said.unshift('That was the last dark room. Every light in your house is on!');
+    if (wereDark > 0 && this.darkRooms(all) === 0) said.unshift('That was the very last dark room. Every single light on Shell Street is on!');
+    else if (wasDark > 0 && this.darkRooms() === 0) said.unshift('That was the last dark room. Every light in your house is on!');
     return { lines: said, finale: null };
   }
 
@@ -212,6 +217,12 @@ export class Story {
   }
 
   map(): string {
+    if (!this.step) {
+      const homes = Object.values(ACCOUNTS).map((a) => a.home);
+      const dark = this.darkRooms(homes);
+      const all = homes.flatMap((h) => roomsIn(this.shell, h)).length;
+      return dark ? `${all - dark} of ${all} rooms on the street are lit. As root, you can look into every one of them.` : `All ${all} rooms on the street are lit!`;
+    }
     const rooms = roomsIn(this.shell, PLAYER);
     const lit = rooms.filter((r) => this.progress.lit.has(r)).length;
     return lit === rooms.length ? `All ${rooms.length} rooms in your house are lit.` : `Your house: ${lit} of ${rooms.length} rooms lit.`;

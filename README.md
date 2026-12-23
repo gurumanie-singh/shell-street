@@ -6,7 +6,17 @@ A game that teaches Linux commands by showing what they do. The whole site is on
 
 ![A street of houses at night. One is lit and full of rooms, the others are dark outlines.](public/og.png)
 
-Every user is a house and every folder is a room. Rooms are dark outlines until you run `ls` in them, and then the light comes on. The first house teaches `pwd`, `ls`, `cat`, `cd` and `su`.
+Every user is a house and every folder is a room. Rooms are dark outlines until you run `ls` in them, and then the light comes on. You help one neighbour after another, and each of them teaches you something:
+
+| House | Commands |
+|---|---|
+| Yours | `pwd`, `ls`, `cat`, `cd`, `su` |
+| Alex, who wants to throw a party | `mkdir`, `touch` |
+| Nova, who photographs the sky | `cp`, `mv` |
+| Remy, who never throws anything away | `rm`, `rmdir`, `*`, `ls -a` |
+| The lighthouse | All of them |
+
+There are three hints for every step, and the last one is the command itself.
 
 ## Run it
 
@@ -25,9 +35,9 @@ Every push to `main` is tested and published to GitHub Pages by `.github/workflo
 
 | Folder | What it does |
 |---|---|
-| `src/linux/` | The pretend Linux: files, users, permissions and commands. `world.ts` holds everything that exists on the street. |
-| `src/scenes/` | One file for each animation. `sprites.ts` has the characters, `rooms.ts` the rooms and `town.ts` the street. |
-| `src/story/` | The problems, hints and friendly explanations. `steps.ts` is the script of the first house. |
+| `src/linux/` | The pretend Linux: files, users, permissions and commands. `world.ts` holds everything that exists on the street, and `texts.ts` what's written in the files. |
+| `src/scenes/` | One file for each animation. `sprites.ts` has the characters, `rooms.ts` the rooms, `town.ts` the street, and `acting.ts` picks the scene for a command. |
+| `src/story/` | The problems, hints and friendly explanations. Every house has its own script in `houses/`. |
 | `src/ui/` | The terminal window, the scene player and the cursor's hops. |
 | `src/game.ts` | Ties it together: a typed line goes to the shell, the answer becomes a scene, and the story responds. |
 | `lab/` | Shows any scene frame by frame while you work on it. It isn't published. |
@@ -36,13 +46,12 @@ No commands ever run on a server or on your computer. It's all a simulation in t
 
 ## Adding a command
 
-1. Make it work in `src/linux/shell.ts`. Return the exact lines real Linux prints, and an `Act` that says what happened.
+1. Make it work in `src/linux/shell.ts`, or in `change.ts` if it changes files. Return the exact lines real Linux prints, and an `Act` that says what happened.
 2. Add example lines to `tests/real-linux.test.ts`. On Linux with GNU coreutils, the test runs them in the real bash and compares the answers.
-3. Write a scene in `src/scenes/`. A scene draws any moment from its time alone, which is what makes skipping and resizing work.
-4. Play the scene from `act()` in `src/game.ts`.
-5. Look at it in the lab: run `npm run dev` and open `/lab/?scene=ls&path=~/docs`.
+3. Write a scene in `src/scenes/`, and pick it in `acting.ts`. A scene draws any moment from its time alone, which is what makes skipping and resizing work.
+4. Look at it in the lab: run `npm run dev` and open `/lab/?run=mkdir party&user=alex`.
 
-The rules that keep the street consistent, and the plan for the next houses, are in [DESIGN.md](DESIGN.md).
+The rules that keep the street consistent, how the story works, and ideas for more houses are in [DESIGN.md](DESIGN.md).
 
 ## Keeping it safe
 

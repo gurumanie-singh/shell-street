@@ -12,7 +12,7 @@ const HITS = 3;
 
 export function buildScene(ctx: Ctx, made: string[]): Scene {
   const folder = made[0].slice(0, made[0].lastIndexOf('/')) || '/';
-  const view = new RoomView(ctx, folder);
+  const view = new RoomView(ctx, folder, beaver(false));
   const { room, ground } = view;
   // Folders made inside each other (-p) are one door here, with the whole way on its sign.
   const base = folder === '/' ? '/' : `${folder}/`;
@@ -27,7 +27,6 @@ export function buildScene(ctx: Ctx, made: string[]): Scene {
   const more = signs.length - doors.length;
   const from = view.you + 8;
   const spots = view.spots(doors.length, from, room.free[1] - 10);
-  const builder = room.resident.art === beaver(false);
   const art = beaver(true);
 
   const T = new Timeline();
@@ -59,13 +58,12 @@ export function buildScene(ctx: Ctx, made: string[]): Scene {
       const shown = outline.at(t);
       // Where the builder is: walks in, then along the wall from door to door.
       const entrance = stroll.at(t);
-      let bx = mix(builder ? spots[0] + side + 14 : view.wide + 8, spots[0] + side, smooth(entrance));
+      let bx = mix(view.host ? spots[0] + side + 14 : view.wide + 8, spots[0] + side, smooth(entrance));
       jobs.forEach((j, i) => i && (bx = mix(bx, j.x + side, smooth(j.go.at(t)))));
       const job = jobs.find((j) => t < j.type.to) ?? jobs[jobs.length - 1];
       const moving = (entrance > 0 && entrance < 1) || (job !== jobs[0] && job.go.at(t) > 0 && job.go.at(t) < 1);
 
       view.draw(stage, now, shown, {
-        home: !builder,
         glow: entrance > 0 ? { x: bx - 6, y: 20, r: 24 } : null,
         behind: (c) => {
           for (const j of jobs) {

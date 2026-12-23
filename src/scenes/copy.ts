@@ -12,13 +12,12 @@ const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) 
 export function copyScene(ctx: Ctx, copies: Copied[]): Scene {
   const folder = parentOf(copies[0].from);
   const target = parentOf(copies[0].to);
-  const view = new RoomView(ctx, folder);
+  const view = new RoomView(ctx, folder, fox());
   const { room, ground } = view;
   const big = view.wide > 104;
   const group = copies.slice(0, big ? 3 : 1);
   const more = copies.length - group.length;
   const away = target !== folder;
-  const host = room.resident.art === fox();
 
   // From left to right: you, the files, their copies, the camera and the photographer.
   const right = room.free[1];
@@ -64,11 +63,10 @@ export function copyScene(ctx: Ctx, copies: Copied[]): Scene {
       const { g } = stage;
       const shown = outline.at(t);
       const k = smooth(stroll.at(t));
-      const fx = mix(host ? room.perch[0] + 8 : view.wide + 12, foxX, k);
+      const fx = mix(view.host ? room.perch[0] + 8 : view.wide + 12, foxX, k);
       const going = stroll.at(t) > 0 && stroll.at(t) < 1;
 
       view.draw(stage, now, shown, {
-        home: !host,
         glow: stroll.at(t) > 0 ? { x: mix(fx, (camX + from) / 2, smooth(names.at(t))), y: 20, r: mix(20, Math.max(30, span / 2 + 14), names.at(t)) } : null,
         behind: (c) => {
           items.forEach((i) => i.isDoor && c.drawImage(i.art, Math.round(i.x - 5.5), room.floor - 13));
@@ -85,7 +83,7 @@ export function copyScene(ctx: Ctx, copies: Copied[]): Scene {
       view.clipped(stage, () => {
         // The camera on its three legs, and Nova behind it.
         const cam = camera();
-        const cx = view.x(mix(host ? camX : view.wide + 2, camX, k));
+        const cx = view.x(mix(view.host ? camX : view.wide + 2, camX, k));
         const cy = ground - 74;
         for (const dx of [-20, 0, 20]) stage.path([[cx, cy + 40], [cx + dx, ground]], 0.9, '#B98A5A', 3);
         stage.image(cam, cx - (cam.width * PX) / 2, cy);
@@ -136,7 +134,7 @@ export function copyScene(ctx: Ctx, copies: Copied[]): Scene {
         const same = away && items.length > 1;
         if (gone > 0 && !same) label(stage, i.to, view.x(i.x2), big ? y : 38, typed.at(t), i.isDoor, small);
       });
-      if (leave && t > leave.from - 0.25) label(stage, nameOf(target), view.x(camX - 8.5), big ? 40 : 60, seg(t, leave.from - 0.25, leave.from), true, 12);
+      if (leave && t > leave.from - 0.25) label(stage, nameOf(target), view.x(camX - 8.5), big ? 40 : 18, seg(t, leave.from - 0.25, leave.from), true, 12);
       if (more > 0 && typed.at(t) >= 1) stage.text(`+${more} more`, view.x(view.wide) - 90, 30, { color: INK.dim, solid: true });
       if (t > smile.from && t < flash.from + 0.1) say(stage, words, view.x(fx), ground - 108, smile.at(t), INK.lamp);
       if (end && t > end.from) say(stage, 'twins!', view.x(foxX), ground - 108, end.at(t), INK.lamp);

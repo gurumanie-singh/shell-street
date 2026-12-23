@@ -11,11 +11,10 @@ export function unbuildScene(ctx: Ctx, gone: Gone[]): Scene {
   // With -p the folders go one after another, from the inside out. The last one is the one you'd see from here.
   const path = gone[gone.length - 1].path;
   const folder = path.slice(0, path.lastIndexOf('/')) || '/';
-  const view = new RoomView(ctx, folder);
+  const view = new RoomView(ctx, folder, beaver(false));
   const { room, ground } = view;
   const list = gone.filter((o) => (o.path.slice(0, o.path.lastIndexOf('/')) || '/') === folder).slice(0, view.wide > 104 ? 3 : 2);
   const spots = view.spots(list.length, view.you + 10, room.free[1] - 16);
-  const builder = room.resident.art === beaver(false);
   const side = 13;
 
   const T = new Timeline();
@@ -51,7 +50,7 @@ export function unbuildScene(ctx: Ctx, gone: Gone[]): Scene {
       const { g } = stage;
       const shown = outline.at(t);
       const entrance = stroll.at(t);
-      let bx = mix(builder ? jobs[0].x + side + 12 : view.wide + 8, jobs[0].x + side, smooth(entrance));
+      let bx = mix(view.host ? jobs[0].x + side + 12 : view.wide + 8, jobs[0].x + side, smooth(entrance));
       jobs.forEach((j, i) => i && (bx = mix(bx, j.x + side, smooth(j.go.at(t)))));
       const away = smooth(carry.at(t));
       const last = jobs[jobs.length - 1];
@@ -60,7 +59,6 @@ export function unbuildScene(ctx: Ctx, gone: Gone[]): Scene {
       const moving = (entrance > 0 && entrance < 1) || (away > 0 && away < 1) || (job.go.at(t) > 0 && job.go.at(t) < 1 && job !== jobs[0]);
 
       view.draw(stage, now, shown, {
-        home: !builder,
         glow: entrance > 0 ? { x: bx - 7, y: 20, r: 25 } : null,
         behind: (c) => {
           for (const j of jobs) {

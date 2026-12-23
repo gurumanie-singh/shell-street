@@ -41,7 +41,7 @@ export const remy: Chapter = {
           press(`rm ${way(now, CRUMBS)}`),
         ],
         done: (now) => !isFile(now, CRUMBS),
-        after: ["And it's gone for good. Linux has no bin to look in and no undo, so it's worth reading the name twice before you press Enter."],
+        after: ["And it's gone for good. `rm` has no recycle bin and no undo, so it's worth reading the name twice before you press Enter."],
       },
       {
         id: 'receipts',

@@ -120,7 +120,7 @@ export const root: Chapter = {
   ],
   ending: () => [
     '"It works! Look at it go!" The keeper claps his claws. "And now I\'m late for a party."',
-    'Every light on Shell Street is on, and you did it with eleven commands: `pwd`, `ls`, `cat`, `cd`, `su`, `mkdir`, `touch`, `cp`, `mv`, `rm` and `rmdir`. They work the same way on a real Linux computer, and in the terminal of a Mac.',
-    "If you'd like more puzzles, Bandit at overthewire.org picks up where this street ends. And stay at the party for as long as you like! Everything here still works, and `map` shows the whole street.",
+    'The big light on Shell Street is back on, and you did it with eleven commands: `pwd`, `ls`, `cat`, `cd`, `su`, `mkdir`, `touch`, `cp`, `mv`, `rm` and `rmdir`. They work the same way on a real Linux computer, and in the terminal of a Mac.',
+    "Stay at the party for as long as you like! Everybody has signed the guest list, and `map` shows if there's still a dark room somewhere. And if you'd like more puzzles, Bandit at overthewire.org picks up where this street ends.",
   ],
 };

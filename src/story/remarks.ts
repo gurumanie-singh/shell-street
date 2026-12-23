@@ -208,13 +208,11 @@ export function remark(out: Outcome, shell: Shell, locked: ReadonlyMap<string, s
   return null;
 }
 
-const countFolders = (dir: Dir): Dir[] => [dir, ...subfolders(dir).flatMap(countFolders)];
-
 /** Every room in a house, the ones you haven't found included. */
 export function roomsIn(shell: Shell, home: string): string[] {
   const walk = (d: Dir, path: string): string[] => [path, ...subfolders(d).flatMap((c) => walk(c, `${path}/${c.name}`))];
-  const top = shell.fs.dir(home);
-  return countFolders(top).length ? walk(top, home) : [];
+  const top = shell.fs.at(home);
+  return top?.kind === 'dir' ? walk(top, home) : [];
 }
 
 /** Things worth saying once, the first time you stumble on them. */

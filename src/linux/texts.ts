@@ -236,6 +236,15 @@ fish   not what I expected
 sh     a bit small
 `;
 
+/** Who else came to the party. */
+export const CROWD = [
+  'The bunny (bringing carrots)',
+  'The owl (writing this down)',
+  'The raccoon (bringing scissors)',
+  'The cat, the ants, and the plant',
+  'And you, our guest of honour!',
+];
+
 /* ---------- the rest of the street ---------- */
 
 export const PASSWD = `root:x:0:0:keeper of the lighthouse:/root:/bin/bash

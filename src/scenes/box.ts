@@ -233,17 +233,21 @@ export class RoomView {
   /** Where you stand, in fat pixels. */
   readonly you: number;
   readonly enter: { from: number; to: number; land: { x: number; y: number } };
+  /** Is it the worker who lives here? Then there's one less neighbour in the corner. */
+  readonly host: boolean;
 
   constructor(
     readonly ctx: Ctx,
     readonly folder: string,
+    worker: Art | null = null,
   ) {
     this.cols = Math.min(ctx.cols, 76);
     this.wide = (this.cols - 1) * 2;
     this.room = roomFor(folder, this.wide, 34, this.wide > 104 ? 'full' : 'narrow');
     this.lit = ctx.lit.has(folder);
     this.ground = this.inside + this.room.feet * PX;
-    this.you = this.room.free[0] + 5;
+    this.host = this.room.resident.art === worker;
+    this.you = (this.host ? this.room.clear : this.room.free[0]) + 5;
     this.enter = { from: 0.2, to: 0.65, land: { x: this.x(this.you), y: this.ground } };
   }
 
@@ -264,10 +268,10 @@ export class RoomView {
    * The room itself. `behind` paints on the back wall, in fat pixels. In a dark room only a pool of light
    * shows, wherever the work is being done.
    */
-  draw(stage: Stage, now: number, shown: number, o: { home?: boolean; glow?: Glow | null; behind?: (g: CanvasRenderingContext2D) => void } = {}): void {
+  draw(stage: Stage, now: number, shown: number, o: { glow?: Glow | null; behind?: (g: CanvasRenderingContext2D) => void } = {}): void {
     const { room, left, inside } = this;
     const { g } = stage;
-    const home = o.home !== false;
+    const home = !this.host;
     const [px, py] = [this.x(room.perch[0]), this.y(room.perch[1])];
     const blinking = now % 2.6 < 0.13;
     if (this.lit || o.glow) {
